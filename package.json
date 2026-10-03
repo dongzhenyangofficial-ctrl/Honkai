@@ -1,0 +1,119 @@
+{
+  "name": "honkai",
+  "version": "1.3.4",
+  "description": "星轨日课 — 云星铁每日任务助手",
+  "main": "app/main.cjs",
+  "scripts": {
+    "daily": "node scripts/daily-cli.cjs",
+    "test": "node tests/verify.cjs",
+    "test:cloud": "node scripts/test-cloud.cjs",
+    "test:daily-plan": "node tests/daily-improvements.cjs && node tests/daily-main.cjs && node tests/daily-cli-offline.cjs && node tests/schedule-settings.cjs && node tests/daily-clock.cjs",
+    "test:daily": "node tests/commission.cjs && node tests/activity.cjs && node tests/activity-partial.cjs && node tests/reward-popup.cjs && node tests/daily-recovery.cjs && node tests/daily.cjs && node tests/poll-policy.cjs && node tests/saved-phone.cjs",
+    "login": "node scripts/workflow-cli.cjs run",
+    "game": "node scripts/workflow-cli.cjs run",
+    "game:session": "node scripts/workflow-cli.cjs run --require-session",
+    "test:replay": "node tests/replay.cjs",
+    "test:agent": "node tests/agent-integration.cjs",
+    "game:status": "node scripts/workflow-cli.cjs status",
+    "game:observe": "node scripts/workflow-cli.cjs observe",
+    "game:close": "node scripts/workflow-cli.cjs close",
+    "game:legacy": "node scripts/cloud-star-rail.cjs",
+    "game:wait": "node scripts/workflow-cli.cjs wait",
+    "test:summary": "node tests/summarize.cjs",
+    "test:browser": "node tests/browser-fixture.cjs",
+    "game:code": "node scripts/workflow-cli.cjs code",
+    "test:login": "node tests/login.cjs",
+    "relic": "node scripts/relic-cli.cjs run",
+    "relic:observe": "node scripts/relic-cli.cjs",
+    "relic:pause": "node scripts/relic-cli.cjs pause",
+    "test:relic": "node tests/relic.cjs && node tests/relic-support.cjs && node tests/battle-speed.cjs && node tests/dungeon-search.cjs && node tests/live-relic-settings.cjs && node tests/relic-persistence.cjs && node tests/relic-login.cjs && node tests/relic-result.cjs",
+    "test:relic-recovery": "node tests/relic-recovery-guards.cjs && node tests/relic-recovery.cjs",
+    "app": "electron .",
+    "app:preview": "electron . --preview",
+    "test:product": "node tests/product.cjs && node tests/catalog-update.cjs && node tests/dev-reload.cjs",
+    "build:vision": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-vision.ps1",
+    "dist": "electron-builder --win nsis --x64",
+    "dev": "node scripts/dev-launch.cjs",
+    "test:capture": "node tests/capture.cjs"
+  },
+  "keywords": [],
+  "author": "StarRailDaily",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "playwright": "^1.63.0"
+  },
+  "devDependencies": {
+    "electron": "^44.4.5",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "local.startrail.daily",
+    "productName": "星轨日课",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "app/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": ".",
+        "to": "engine",
+        "filter": [
+          "src/**/*",
+          "scripts/*.cjs",
+          "scripts/*.py",
+          "prompts/**/*",
+          "assets/**/*"
+        ]
+      },
+      {
+        "from": "build/vision/vision-worker",
+        "to": "vision"
+      },
+      {
+        "from": "node_modules/playwright",
+        "to": "engine/node_modules/playwright",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "node_modules/playwright-core",
+        "to": "engine/node_modules/playwright-core",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "config",
+        "to": "config",
+        "filter": [
+          "*.json"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "executableName": "StarRailDaily",
+      "signAndEditExecutable": true,
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "StarRailDaily-Setup-${version}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "electronDist": "node_modules/electron/dist"
+  }
+}

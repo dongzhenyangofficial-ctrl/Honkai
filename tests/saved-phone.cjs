@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),{apply}=require('../src/saved-phone.cjs'),product=require('../app/product.cjs');
+const setting={...product.defaults,rememberPhone:true,phone:'13800000000'};
+assert.equal(product.settings(setting).phone,setting.phone);
+assert.equal(product.settings({...setting,rememberPhone:false}).phone,'');
+assert.throws(()=>product.settings({...setting,phone:'123'}));
+const adapter={phone:null,setPhone(v){this.phone=v;}};
+const frame=name=>({screens:[{name}],facts:{phoneAvailable:false}});
+apply(adapter,frame('world'),setting);assert.equal(adapter.phone,null);
+const login=frame('login');apply(adapter,login,setting);assert.equal(adapter.phone,setting.phone);assert.equal(login.facts.phoneAvailable,true);
+adapter.smsRequested=true;const again=frame('login');apply(adapter,again,setting);assert.equal(again.facts.phoneAvailable,false);
+adapter.smsRequested=false;apply(adapter,frame('login'),{rememberPhone:false});assert.equal(adapter.phone,null);
+adapter.smsSent=true;apply(adapter,frame('login'),setting);assert.equal(adapter.phone,null);
+adapter.smsSent=false;apply(adapter,frame('sms_wait'),setting);assert.equal(adapter.phone,null);
+console.log('PASS remembered phone: opt-in validation, removal, login-only autofill, send latch and SMS wait respected');

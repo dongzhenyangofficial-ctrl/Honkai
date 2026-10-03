@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const dir=path.resolve('src'),a=path.join(dir,'test-helper.cjs'),b=path.join(dir,'test-parent.cjs');
+const files={[a]:'module.exports=1;', [b]:'module.exports=2;'};
+const fakeRequire=name=>name==='node:fs'?{readFileSync:file=>files[file]}:require(name);
+fakeRequire.cache={[a]:{children:[]},[b]:{children:[{id:a}]}};
+const context={require:fakeRequire,module:{exports:{}},__dirname:dir,__filename:path.join(dir,'dev-reload.cjs'),process:{env:{HONKAI_DEV:'1'}}};
+vm.runInNewContext(fs.readFileSync(path.join(dir,'dev-reload.cjs'),'utf8'),context);
+const reload=context.module.exports;reload();assert.equal(Object.keys(fakeRequire.cache).length,2);
+files[a]='module.exports=3;';reload();assert.equal(Object.keys(fakeRequire.cache).length,0);
+fakeRequire.cache[a]={children:[]};reload();files[a]='module.exports=;';assert.throws(reload);assert.ok(fakeRequire.cache[a]);
+files[a]='module.exports=4;';reload();assert.equal(fakeRequire.cache[a],undefined);
+console.log('PASS development reload: changed helper and parents invalidated, syntax failure retains cache, corrected save retried');

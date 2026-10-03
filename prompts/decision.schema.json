@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "observationId": { "type": "string" },
+    "action": { "type": "string", "enum": ["open_login", "enter_cloud", "accept_agreement", "enter_world", "dismiss_notice", "switch_compatibility", "exit_disconnected", "inspect_stamina", "start_battle", "ack_result", "return_world", "wait", "stop"] },
+    "expected": { "type": "string" },
+    "reason": { "type": "string" }
+  },
+  "required": ["observationId", "action", "expected", "reason"],
+  "additionalProperties": false
+}

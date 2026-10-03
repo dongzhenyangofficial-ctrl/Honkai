@@ -1,0 +1,19 @@
+const assert=require('node:assert/strict'),{create,tick}=require('../src/commission-workflow.cjs');
+(async()=>{
+ let c=create(),index=0;const commands=[];
+ const frames=[{screens:[{name:'world'}],targets:[]},...[
+ ['委托','好友','商店'],['委托','委托奖励','变更委托','领取奖励'],['获得物品'],['委托','委托奖励','变更委托'],['委托','好友','商店']
+ ].map(labels=>({screens:[],targets:labels.map(label=>({label}))})),{screens:[{name:'world'}],targets:[]}];
+ const io={observe:async()=>({...frames[index],id:String(index),screenshot:'frame-'+index+'.png'}),handle:async(a,cmd)=>{commands.push(cmd);index++;}};
+ const storage={load:async()=>structuredClone(c),save:async v=>{c=structuredClone(v);}};
+ for(let n=0;n<7;n++)await tick({},io,storage);
+ assert.equal(c.status,'completed');assert.equal(c.claimVerified,true);assert.equal(commands.filter(x=>x.label==='领取奖励').length,1);assert.equal(commands.length,6);
+ assert.equal(c.postClaimEvidence,'frame-4.png');assert.equal(c.rewardEvidence,'frame-3.png');
+ c=create();index=2;io.handle=async(a,cmd)=>commands.push(cmd);
+ await tick({},io,storage);const count=commands.length;await tick({},io,storage);assert.equal(commands.length,count);assert.equal(c.claimVerified,false);
+ c.pending.at-=91000;await tick({},io,storage);assert.equal(c.status,'needs_attention');
+ c=create();const empty={screens:[],targets:['委托','委托奖励i','变更委托','委托正在进行中，请等待奖励帕！','已进行：0/30小时'].map(label=>({label}))};
+ io.observe=async()=>empty;await tick({},io,storage);assert.equal(c.noRewardsAvailable,true);assert.equal(c.claimVerified,false);
+ io.observe=async()=>({screens:[{name:'world'}],targets:[]});await tick({},io,storage);assert.equal(c.status,'completed');
+ console.log('PASS offline commission: independent lifecycle, verified reward then exit, duplicate prevention, uncertain claim stops');
+})().catch(e=>{console.error(e);process.exitCode=1;});

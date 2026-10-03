@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-10-02",
+  "sources": [
+    "https://wiki.biligame.com/sr/侵蚀隧洞",
+    "https://bkso.baidu.com/item/侵蚀隧洞/63766130",
+    "https://hsr.hoyoverse.com/zh-cn/news/166468"
+  ],
+  "dungeons": [
+    {
+      "name": "密伶之径",
+      "relicSets": [
+        "戏梦点星的伶人",
+        "贪噬禁果的异端"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "魔占之径",
+      "relicSets": [
+        "闪耀功勋的魔法少女",
+        "应天涉远的卜者"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "观火之径",
+      "relicSets": [
+        "星如我见的领航员",
+        "叩问天工的名冶"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "隐救之径",
+      "relicSets": [
+        "再创天地的救世主",
+        "自匿星芒的隐士"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "雳涌之径",
+      "relicSets": [
+        "恶海逐波的船长",
+        "烈阳惊雷的女武神"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "弦歌之径",
+      "relicSets": [
+        "凯歌祝捷的英豪",
+        "哀歌覆国的诗人"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "迷识之径",
+      "relicSets": [
+        "重循苦旅的司铎",
+        "识海迷坠的学者"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "勇骑之径",
+      "relicSets": [
+        "荡除蠹灾的铁骑",
+        "风举云飞的勇烈"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "梦潜之径",
+      "relicSets": [
+        "死水深潜的先驱",
+        "机心戏梦的钟表匠"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "幽冥之径",
+      "relicSets": [
+        "毁烬焚骨的大公",
+        "幽锁深牢的系囚"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "药使之径",
+      "relicSets": [
+        "宝命长存的莳者",
+        "骇域漫游的信使"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "野焰之径",
+      "relicSets": [
+        "熔岩锻铸的火匠",
+        "盗匪荒漠的废土客"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "圣颂之径",
+      "relicSets": [
+        "净庭教宗的圣骑士",
+        "激奏雷电的乐队"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "睿治之径",
+      "relicSets": [
+        "戍卫风雪的铁卫",
+        "繁星璀璨的天才"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "漂泊之径",
+      "relicSets": [
+        "云无留迹的过客",
+        "野穗伴行的快枪手"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "迅拳之径",
+      "relicSets": [
+        "街头出身的拳王",
+        "流星追迹的怪盗"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "霜风之径",
+      "relicSets": [
+        "密林卧雪的猎人",
+        "晨昏交界的翔鹰"
+      ],
+      "enabled": true
+    }
+  ]
+}

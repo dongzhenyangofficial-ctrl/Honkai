@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),{delay,take}=require('../src/poll-policy.cjs');
+const o={id:'a',epoch:'e',observedAt:1000};const adapter={epoch:'e',latest:o,nextTaskObservation:o};
+assert.equal(take(adapter,1100),o);assert.equal(take(adapter,1101),null);
+adapter.nextTaskObservation=o;assert.equal(take(adapter,5000),null);
+adapter.nextTaskObservation=o;adapter.latest={id:'b'};assert.equal(take(adapter,1100),null);
+assert.equal(delay({phase:'details'}),50);assert.equal(delay({phase:'battle',autoConfirmed:true}),1000);assert.equal(delay({phase:'queue'}),3000);
+const {needsFresh}=require('../src/poll-policy.cjs');
+assert.equal(needsFresh({label:'进入'},{capturedAt:1000},1500),false);
+assert.equal(needsFresh({label:'进入'},{capturedAt:1000},4000),true);
+assert.equal(needsFresh({label:'开始挑战'},{capturedAt:1000},1500),true);
+assert.equal(needsFresh({requireAutoOff:true},{capturedAt:1000},1500),true);
+assert.equal(needsFresh({rewardDismiss:true,label:'点击空白处关闭'},{capturedAt:1000},1001),true);
+console.log('PASS polling: one-use post-action observation, stale/overwritten rejection, adaptive delays');

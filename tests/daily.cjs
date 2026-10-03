@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),{dateKey,shouldSkipCommission}=require('../src/daily-state.cjs');
+assert.equal(dateKey(new Date('2026-09-27T15:59:59Z')),'2026-09-27');
+assert.equal(dateKey(new Date('2026-09-27T16:00:00Z')),'2026-09-27');
+assert.equal(dateKey(new Date('2026-09-27T19:59:59Z')),'2026-09-27');
+assert.equal(dateKey(new Date('2026-09-27T20:00:00Z')),'2026-09-28');
+const c={date:'2026-09-27',commission:{status:'completed'}};
+assert.equal(shouldSkipCommission(c,'2026-09-27'),true);
+assert.equal(shouldSkipCommission(c,'2026-09-28'),false);
+for(const status of ['pending','running','needs_attention'])assert.equal(shouldSkipCommission({...c,commission:{status}},c.date),false);
+console.log('PASS daily: Shanghai date boundary, same-day skip, next-day run, incomplete never skipped');

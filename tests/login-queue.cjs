@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),{TaskQueue}=require('../src/task-queue.cjs'),{sent,confirm}=require('../src/sms-state.cjs');
+(async()=>{const q=new TaskQueue(),events=[];let release;const gate=new Promise(r=>release=r);
+ const a=q.run(async()=>{events.push('observe');await gate;events.push('observed');});
+ const b=q.run(async()=>{events.push('sms');return 'accepted';});await Promise.resolve();assert.deepEqual(events,['observe']);release();await a;assert.equal(await b,'accepted');assert.deepEqual(events,['observe','observed','sms']);
+ await assert.rejects(q.run(()=>{throw Error('failure');}));assert.equal(await q.run(()=>42),42);
+ assert(sent('重新发送(59)'));assert(sent('59 秒后重新发送'));assert(!sent('获取验证码'));
+ const frame=text=>({locator:()=>({innerText:async()=>text})});assert.equal((await confirm(frame('重新发送(59)'))).status,'sent');assert.equal((await confirm(frame('获取验证码'),1)).status,'unconfirmed');assert.equal((await confirm(frame('发送失败，请稍后重试'))).status,'unconfirmed');
+ console.log('PASS login: serialized observation/input, queue survives errors, SMS confirmation, unconfirmed and explicit failure do not resend');
+ const failure=require('../src/sms-state.cjs').responseResult({retcode:-3101,message:'请求频繁，请稍后再试'});assert.equal(failure.serviceCode,-3101);assert.match(failure.message,/请求频繁/);assert.equal(failure.status,'unconfirmed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

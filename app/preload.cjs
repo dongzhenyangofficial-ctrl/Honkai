@@ -1,0 +1,3 @@
+const {contextBridge,ipcRenderer}=require('electron');
+const pauseDay=()=>ipcRenderer.invoke('pause-day'),resumeDay=()=>ipcRenderer.invoke('resume-day'),repeatRelic=()=>ipcRenderer.invoke('repeat-relic');
+contextBridge.exposeInMainWorld('dailyApp',{pauseDay,resumeDay,repeatRelic,catalog:()=>ipcRenderer.invoke('catalog'),openCatalog:()=>ipcRenderer.invoke('open-catalog'),window:action=>ipcRenderer.invoke('window-control',action),snapshot:()=>ipcRenderer.invoke('snapshot'),save:v=>ipcRenderer.invoke('settings',v),start:()=>ipcRenderer.invoke('start'),stop:()=>ipcRenderer.invoke('stop'),login:v=>ipcRenderer.invoke('login-input',v),logs:()=>ipcRenderer.invoke('open-logs'),update:()=>ipcRenderer.invoke('update')});
