@@ -36,5 +36,11 @@ function fixture(stage){
  for(const reason of ['CONTROL_STOPPED','TOTAL_RUN_TIMEOUT','Target page, context or browser has been closed']){
   const f=fixture('login');await assert.rejects(run({...f.args,execute:async()=>{throw Error(reason);}}));assert.equal(f.calls,0);
  }
+ const world={id:'world',epoch:'test',screens:[{name:'world'}],targets:[],size:{width:1440,height:810}};
+ const menu=fixture('commission');menu.args.io.observe=async()=>copy(world);
+ menu.args.agent.decide=async r=>{assert.ok(r.allowedActions.includes('open_phone'));return {observationId:'world',action:'open_phone',expected:'phone_menu'};};
+ await run({...menu.args,execute:async()=>({context:{status:'needs_attention',error:'MENU_TRANSITION_NOT_CONFIRMED'}})});assert.equal(menu.executed,1);
+ const empty=fixture('commission');empty.args.io.observe=async()=>({...world,screens:[]});
+ await assert.rejects(run({...empty.args,execute:async()=>({context:{status:'needs_attention',error:'UNKNOWN'}})}),/RECOVERY_NO_SAFE_ACTION/);assert.equal(empty.calls,0);
  console.log('PASS daily recovery: four stages, resume loop, no invented completion, stale decision, stop latch, terminal exclusions');
 })().catch(e=>{console.error(e);process.exitCode=1;});

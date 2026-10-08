@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path');
 module.exports=function watch({root,ui,canRestart,restart,refresh,onError}){
  let baseline='',pendingSince=0,running=false;
  function signature(files){return files.map(f=>fs.readFileSync(f,'utf8')).join('\n');}
- const appFiles=['main.cjs','preload.cjs','product.cjs','notifications.cjs','catalog.cjs','catalog-update.cjs','dev-watch.cjs'].map(f=>path.join(root,'app',f));
+ const appFiles=['main.cjs','preload.cjs','product.cjs','notifications.cjs','catalog.cjs','catalog-update.cjs','dev-watch.cjs','wake-schedule.cjs','task-power.cjs'].map(f=>path.join(root,'app',f));
  const scriptFiles=fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.cjs')).map(f=>path.join(root,'scripts',f));
  let core=signature([...appFiles,...scriptFiles]),view=signature(fs.readdirSync(ui).map(f=>path.join(ui,f)));
  const timer=setInterval(async()=>{

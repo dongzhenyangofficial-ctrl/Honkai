@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const directory = path.join(require('./data-root.cjs'),'artifacts/relic');
 async function observe(adapter,{fresh=false}={}) {
+  const startedAt=Date.now();
   const cached=require('./poll-policy.cjs').take(adapter);if(!fresh&&cached)return cached;
   await fs.mkdir(directory, { recursive: true });
   const observation = await adapter.observe();
@@ -10,15 +11,19 @@ async function observe(adapter,{fresh=false}={}) {
   const name = String(Date.now());
   observation.screenshot = path.join(directory, name + '.png');
   await fs.copyFile(path.join(adapter.directory, 'latest.png'), observation.screenshot);
-  if(adapter.visionVersion!=='activity-gifts-v2'){adapter.relicVisionWorker?.close();adapter.relicVisionWorker=null;adapter.visionVersion='activity-gifts-v2';}
+  if(adapter.visionVersion!=='navigation-check-v1'){adapter.relicVisionWorker?.close();adapter.relicVisionWorker=null;adapter.visionVersion='navigation-check-v1';}
   adapter.relicVisionWorker??=new (require('./ocr-client.cjs').OcrClient)('relic-vision.py');
+  const visionAt=Date.now();
   observation.relicVision = await adapter.relicVisionWorker.read(observation.screenshot);
+  observation.timing??={};observation.timing.iconsMs=Date.now()-visionAt;
   observation.quality=require('./frame-quality.cjs').assess(observation);
+  observation.timing.observationMs=Date.now()-startedAt;
   await fs.writeFile(path.join(directory, name + '.json'), JSON.stringify(observation, null, 2));
   await fs.writeFile(path.join(directory, 'latest.json'), JSON.stringify(observation, null, 2));
   return observation;
 }
 async function handle(adapter, input) {
+  if(input.action==='minigame'){delete require.cache[require.resolve('./minigame-control.cjs')];return require('./minigame-control.cjs').handle(adapter,input);}
   require('./dev-reload.cjs')();
   const stages={ensure_scene:'login',commission_tick:'commission',tick:'relic',activity_tick:'activity'};
   if(stages[input.action])return require('./daily-recovery.cjs').run({adapter,stage:stages[input.action],
@@ -88,13 +93,19 @@ async function handleCore(adapter, input) {
     return result;
   }
   let o = adapter.latest;
+  const actionStartedAt=Date.now(),actionTiming={};
   if (!o || input.observationId !== o.id || Date.now() - o.observedAt > 60000) throw new Error('STALE_OBSERVATION');
   const size = await adapter.page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   if (size.width !== o.size.width || size.height !== o.size.height) throw new Error('VIEWPORT_CHANGED');
   if (!input.reason) throw new Error('ACTION_REASON_REQUIRED');
-  if (input.requiredLabels || input.requireAutoOn || input.requireAutoOff || input.requireSpeedOff) {
-    if(require('./poll-policy.cjs').needsFresh(input,o))o = await observe(adapter,{fresh:true});
+  if (input.requiredLabels || input.requireScreen || input.requireAutoOn || input.requireAutoOff || input.requireSpeedOff) {
+    if(input.requireScreen||require('./poll-policy.cjs').needsFresh(input,o)){
+      const reused=await require('./navigation-check.cjs').unchanged(adapter,input,o);
+      if(!reused)o = await observe(adapter,{fresh:true});
+      actionTiming.navigationReused=reused;
+    }
     if(o.quality?.usable===false)throw new Error('ACTION_PRECONDITION_CHANGED');
+    if(input.requireScreen&&require('./commission-workflow.cjs').recognize(o)!==input.requireScreen)throw Error('ACTION_PRECONDITION_CHANGED');
     if (input.requiredLabels?.some(label => !o.targets.some(t => t.label === label))) throw new Error('ACTION_PRECONDITION_CHANGED');
     if(input.requireSupportSelected&&!require('./relic-support.cjs').selected(o))throw Error('ACTION_PRECONDITION_CHANGED');
     if(input.requireAutoOn){if(o.relicVision.auto!=='on'||o.relicVision.speed!=='off'||!o.targets.some(t=>/\d+\/\d+$/.test(t.label)&&t.y<o.size.height*.1&&t.x<o.size.width*.2))throw Error('AUTO_ON_PRECONDITION_CHANGED');input.x=o.relicVision.autoTarget.x;input.y=o.relicVision.autoTarget.y;}
@@ -108,8 +119,14 @@ async function handleCore(adapter, input) {
   const currentSize=await adapter.page.evaluate(()=>({width:innerWidth,height:innerHeight}));
   if(o.viewportStable===false||currentSize.width!==o.size.width||currentSize.height!==o.size.height)throw Error('VIEWPORT_CHANGED');
   await adapter.page.bringToFront();
+  if(input.intent==='open_phone'){
+    await adapter.page.evaluate(()=>document.exitPointerLock?.());
+    await adapter.page.waitForFunction(()=>!document.pointerLockElement,{},{timeout:1500});
+  }
   const inputFocus=await adapter.page.evaluate(()=>{document.querySelector('.game-player__event-layer')?.focus({preventScroll:true});return {focused:document.hasFocus(),visibility:document.visibilityState,pointerLocked:!!document.pointerLockElement};});
-  await fs.appendFile(path.join(directory, 'actions.jsonl'), JSON.stringify({ time: new Date().toISOString(), ...input,inputFocus }) + '\n');
+  actionTiming.precheckMs=Date.now()-actionStartedAt;
+  await fs.appendFile(path.join(directory, 'actions.jsonl'), JSON.stringify({ time: new Date().toISOString(), ...input,inputFocus,timing:actionTiming }) + '\n');
+  const inputAt=Date.now();
   await require('./runner-lifecycle.cjs').allowed();
   if(input.deadline&&Date.now()>=input.deadline)throw Error('TOTAL_RUN_TIMEOUT');
   if (input.action === 'key' && ['Escape', 'F4', 'F2', 'v', 'V', 'm'].includes(input.key)) {await adapter.page.keyboard.down(input.key);await adapter.wait(120);await adapter.page.keyboard.up(input.key);}
@@ -140,6 +157,10 @@ async function handleCore(adapter, input) {
     for (let i = 0; i < Math.min(12, Math.max(1, input.count || 1)); i++) { await adapter.page.mouse.wheel(0, input.delta); await adapter.wait(120); }
   } else throw new Error('ACTION_NOT_ALLOWED');
   await adapter.wait(120);
-  const next=await observe(adapter,{fresh:true});adapter.nextTaskObservation=next;return next;
+  actionTiming.inputAndSettleMs=Date.now()-inputAt;
+  const postAt=Date.now(),next=await observe(adapter,{fresh:true});
+  actionTiming.postObserveMs=Date.now()-postAt;actionTiming.totalMs=Date.now()-actionStartedAt;
+  await fs.appendFile(path.join(directory,'performance.jsonl'),JSON.stringify({time:new Date().toISOString(),action:input.action,label:input.label,key:input.key,observationId:next.id,...actionTiming})+'\n');
+  adapter.nextTaskObservation=next;return next;
 }
 module.exports = { handle, observe };

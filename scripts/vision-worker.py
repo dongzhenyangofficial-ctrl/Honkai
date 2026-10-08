@@ -9,7 +9,7 @@ for line in sys.stdin:
         request=json.loads(line)
         file=prepare(request)
         if request.get('skipOcr'): result=[]
-        elif '--vision' in sys.argv: result=vision.analyze(file)
+        elif '--vision' in sys.argv: result=vision.compare(request) if request.get('compare') else vision.analyze(file)
         else:
             if engine is None:
                 from rapidocr_onnxruntime import RapidOCR

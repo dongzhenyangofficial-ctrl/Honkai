@@ -1,4 +1,4 @@
-const {app,BrowserWindow,Tray,Menu,nativeImage,ipcMain,shell,dialog,powerMonitor,net,Notification}=require('electron');
+const {app,BrowserWindow,Tray,Menu,nativeImage,ipcMain,shell,dialog,powerMonitor,powerSaveBlocker,net,Notification}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),{spawn}=require('node:child_process'),product=require('./product.cjs');
 const preview=process.argv.includes('--preview');
 const development=!app.isPackaged&&process.argv.includes('--dev');
@@ -11,6 +11,15 @@ const timingFile=day=>path.join(data,'artifacts/daily','timing-'+day+'.json');
 const notifier=require('./notifications.cjs').create({Notification,open:kind=>{attention={kind,id:Date.now()};show();}});
 const devVision=path.join(engine,'build/vision/vision-worker/vision-worker.exe');
 const data=path.join(root,'engine'),settingsFile=path.join(root,'settings.json'),attemptFile=path.join(root,'schedule.json');
+const registerWake=require('./wake-schedule.cjs').create();
+let wakeError=null;
+const taskPower=require('./task-power.cjs').create(powerSaveBlocker);
+async function syncWake(){
+ if(preview)return;
+ try{await registerWake({root,executable:process.execPath,args:[...loginItemSettings(settings).args,'--scheduled-wake'],settings,attempt});wakeError=null;}
+ catch(e){const message='系统唤醒安排失败：'+e.message;if(wakeError!==message)await log(message);wakeError=message;}
+}
+function releasePower(){taskPower.stop();}
 const env=()=>({...process.env,ELECTRON_RUN_AS_NODE:'1',HONKAI_HOME:data,HONKAI_DEV:development?'1':'0',HONKAI_SETTINGS_FILE:settingsFile,RELIC_RUNS:String(settings.runs),RELIC_DUNGEON:settings.dungeon,...(app.isPackaged?{OCR_EXE:path.join(process.resourcesPath,'vision','vision-worker.exe')}:development&&!process.env.OCR_EXE&&require('node:fs').existsSync(devVision)?{OCR_EXE:devVision}:{})});
 function launch(script,args=[],extraEnv={}){return spawn(process.execPath,[path.join(engine,'scripts',script),...args],{cwd:engine,env:{...env(),...extraEnv},windowsHide:true,stdio:['ignore','pipe','pipe']});}
 async function request(body){const c=await product.read(path.join(data,'artifacts/host/connection.json'),null);if(!c)throw Error('浏览器尚未启动');const r=await fetch('http://127.0.0.1:'+c.port+'/task',{method:'POST',headers:{Authorization:'Bearer '+c.token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(60000)});const result=await r.json();if(!r.ok)throw Error(result.error||('请求失败：'+r.status));return result;}
@@ -22,21 +31,23 @@ async function snapshot(){
  const clock=await product.read(path.join(data,'artifacts/daily/session.json'),null);
  const recent=await fs.readFile(path.join(root,'logs',product.day()+'.log'),'utf8').catch(()=>'');
  const times=timing.summary(await timing.read(timingFile(recordDay)),{activeId:runner?.attemptId,waiting:attempt?.day===recordDay&&!!attempt.nextAt});
- return {version:app.getVersion(),settings,day:today,recordDay,record,evidence,running:!!runner||starting||stopping,lastLine,clock,attempt,timing:times,nextAt:product.nextAt(settings,recordDay===today?record:null,attempt),resetAt:product.resetAt(),attention,logs:recent.slice(-18000),dataDir:root,preview,development};
+ return {version:app.getVersion(),settings,day:today,recordDay,record,evidence,running:!!runner||starting||stopping,lastLine,wakeError,clock,attempt,timing:times,nextAt:product.nextAt(settings,recordDay===today?record:null,attempt),resetAt:product.resetAt(),attention,logs:recent.slice(-18000),dataDir:root,preview,development};
 }
 async function log(text){await fs.mkdir(path.join(root,'logs'),{recursive:true});await fs.appendFile(path.join(root,'logs',product.day()+'.log'),new Date().toISOString()+' '+text+'\n');}
 async function preflight(){
  if(!net.isOnline())return '网络不可用，将在一小时后重试';
- if(powerMonitor.getSystemIdleState(60)==='locked')return '电脑已锁定，将在一小时后重试';
+ // Browser screenshots and input use Playwright, not the Windows desktop.
+ // A locked session must not reject a run or require unlocking Windows.
  const chrome=[process.env.PROGRAMFILES,process.env['PROGRAMFILES(X86)'],process.env.LOCALAPPDATA].filter(Boolean).map(p=>path.join(p,'Google/Chrome/Application/chrome.exe'));
  if(!(await Promise.all(chrome.map(p=>fs.access(p).then(()=>true,()=>false)))).some(Boolean))return '未找到 Chrome，请先安装 Google Chrome';
  return null;
 }
-async function defer(reason,day=product.gameDay()){lastLine=reason;attempt={...attempt,day,nextAt:Date.now()+3600000,reason};await product.write(attemptFile,attempt);await log(reason);}
+async function defer(reason,day=product.gameDay()){lastLine=reason;attempt={...attempt,day,nextAt:Date.now()+3600000,reason};await product.write(attemptFile,attempt);await log(reason);await syncWake();}
 async function start(manual=false,repeatRelic=false){
  if(preview)throw Error('预览模式不会运行游戏');if(runner||starting||stopping)return;
  const token=++generation,runDay=product.gameDay();starting=true;
  try{
+ taskPower.start();
  if(attempt?.pausedDay===runDay)throw Error('今日安排已暂停，请先恢复今日安排');
  const state=await snapshot();if(!repeatRelic&&['completed','partial'].includes(state.record?.status)){lastLine=state.record.status==='partial'?'本次计划已结束，活跃不足；本日不自动补刷':'今日计划已完成';return;}
  const blocked=await preflight();if(token!==generation)return;if(blocked){await defer(blocked);return;}
@@ -66,11 +77,11 @@ async function start(manual=false,repeatRelic=false){
      attempt={...attempt,day:runDay,nextAt:null,reason:outcome};await product.write(attemptFile,attempt);await log(lastLine);
     }else{await defer('本次未完成：'+(error?.message||record?.failure?.error||code)+'；一小时后检查未完成阶段',runDay);notifier.send('failed');}
    }catch(e){lastLine='任务结束记录失败：'+e.message;notifier.send('failed');}
-   finally{if(runner===child)runner=null;resolve();}
+   finally{if(runner===child){runner=null;releasePower();}await syncWake();resolve();}
   };
   child.on('error',e=>{end(null,e);});child.on('exit',code=>{end(code);});
  });
- }finally{starting=false;}
+ }finally{starting=false;if(!runner)releasePower();}
 }
 async function stop(mode='attempt'){
  if(preview)return;if(stopping)return;stopping=true;++generation;
@@ -83,10 +94,14 @@ async function stop(mode='attempt'){
  if(mode==='day'){
   attempt={day:product.gameDay(),pausedDay:product.gameDay(),nextAt:null,reason:'今日暂停'};await product.write(attemptFile,attempt);lastLine='今日安排已暂停，下一游戏日恢复（上海时间 04:00）';await log(lastLine);
  }else if(mode!=='exit'||child){if(runDay===product.gameDay()&&['completed','partial'].includes(record?.status)){attempt={...attempt,day:runDay,nextAt:null,reason:record.status};await product.write(attemptFile,attempt);}else await defer(settings.enabled?'本次已停止，一小时后只检查未完成阶段':'本次已停止，定时未启用，不会自动补跑',product.gameDay());}
- }finally{stopping=false;}
+ }finally{stopping=false;await syncWake();}
 }
 async function resumeDay(){if(preview)return;attempt={...attempt,pausedDay:null,nextAt:null};await product.write(attemptFile,attempt);lastLine='已恢复今日安排';await schedule();}
-async function schedule(){if(checking||runner||starting||stopping||preview)return;checking=true;try{const r=await product.read(path.join(data,'artifacts/daily',product.gameDay()+'.json'),null);if(product.due(settings,r,attempt))await start();}catch(e){await defer(e.message);}finally{checking=false;}}
+async function schedule(){if(checking||runner||starting||stopping||preview)return;checking=true;try{
+ // Migrate only the obsolete lock-screen delay; preserve failures and user pauses.
+ if(attempt?.reason==='电脑已锁定，将在一小时后重试'){attempt={...attempt,nextAt:null,reason:null};await product.write(attemptFile,attempt);}
+ const r=await product.read(path.join(data,'artifacts/daily',product.gameDay()+'.json'),null);if(product.due(settings,r,attempt))await start();
+ }catch(e){await defer(e.message);}finally{await syncWake();checking=false;}}
 function loginItemSettings(value){
  // Electron needs the source entry point as well as --dev when launched by Windows.
  // Keep its registration separate from the installed app, and retain the data directory.
@@ -98,6 +113,7 @@ function show(){win.show();win.focus();}
 async function setup(){
  app.setAppUserModelId('local.startrail.daily');Menu.setApplicationMenu(null);
  settings=product.settings(await product.read(settingsFile,product.defaults));attempt=await product.read(attemptFile,null);
+ await syncWake();
  win=new BrowserWindow({width:1160,height:850,minWidth:960,minHeight:720,frame:false,icon:path.join(__dirname,'icon.png'),backgroundColor:'#10151f',show:!process.argv.includes('--tray'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('file:'))e.preventDefault();});
  await win.loadFile(path.join(__dirname,'ui/index.html'));
@@ -106,6 +122,9 @@ async function setup(){
  tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'icon.png')));tray.setToolTip('星轨日课 · 每日自动领取');
  tray.setContextMenu(Menu.buildFromTemplate([{label:'打开星轨日课',click:show},{label:'立即执行',click:()=>start(true).catch(e=>{lastLine=e.message;})},{label:'停止本次（一小时后可补跑）',click:()=>stop().catch(e=>{lastLine=e.message;})},{label:'暂停今日安排',click:()=>stop('day').catch(e=>{lastLine=e.message;})},{label:'恢复今日安排',click:()=>resumeDay().catch(e=>{lastLine=e.message;})},{type:'separator'},{label:'退出应用',click:async()=>{quitting=true;await stop('exit');app.quit();}}]));tray.on('double-click',show);
  setInterval(schedule,30000);powerMonitor.on('resume',schedule);powerMonitor.on('unlock-screen',schedule);
+ if(!preview)for(const event of ['suspend','resume','lock-screen','unlock-screen'])powerMonitor.on(event,()=>{
+  log('电源事件 '+JSON.stringify({event,running:!!runner||starting,displayRequired:taskPower.active(),idle:powerMonitor.getSystemIdleState(60),onBattery:powerMonitor.isOnBatteryPower?.()??null})).catch(()=>{});
+ });
  await product.cleanup(path.join(root,'logs'));await product.cleanup(path.join(data,'artifacts'));
  setInterval(()=>{if(!runner){product.cleanup(path.join(root,'logs')).catch(()=>{});product.cleanup(path.join(data,'artifacts')).catch(()=>{});}},3600000);
  setTimeout(schedule,1000);
@@ -117,7 +136,7 @@ async function setup(){
 }
 if(!app.requestSingleInstanceLock())app.quit();else{
  app.on('before-quit',()=>{quitting=true;});
- app.on('second-instance',()=>win&&show());app.on('window-all-closed',()=>{});
+ app.on('second-instance',(event,argv)=>{if(argv.includes('--scheduled-wake')){schedule();return;}if(win)show();});app.on('window-all-closed',()=>{});
  app.whenReady().then(setup).catch(e=>{dialog.showErrorBox('启动失败',e.message);app.quit();});
 }
 ipcMain.handle('snapshot',()=>snapshot());
@@ -127,7 +146,7 @@ ipcMain.handle('settings',(e,v)=>{const pending=settingsQueue.catch(()=>{}).then
  await product.write(settingsFile,next);
  try{if(!preview&&next.autoLaunch!==previous.autoLaunch)app.setLoginItemSettings(loginItemSettings(next));}
  catch(error){await product.write(settingsFile,previous);throw error;}
- settings=next;await schedule();return settings;
+ settings=next;await syncWake();await schedule();return settings;
 });settingsQueue=pending;return pending;});
 ipcMain.handle('start',()=>start(true));ipcMain.handle('stop',()=>stop());
 ipcMain.handle('pause-day',()=>stop('day'));ipcMain.handle('resume-day',()=>resumeDay());

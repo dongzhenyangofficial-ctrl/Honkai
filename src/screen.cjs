@@ -10,6 +10,9 @@ function classify({ dom, items, size }) {
       facts: { smsSent: !!dom.smsSent, phoneAvailable: !!dom.phoneAvailable, codeAvailable: !!dom.codeAvailable } };
   }
   if (dom.notice) { targets.push({ label: '我知道了', source: 'dom' }); return screen('notice'); }
+  // Queue dialogs have the same backdrop as loading dialogs. Their explicit
+  // queue evidence must win so normal queue time never consumes loading limits.
+  if (dom.queue) return screen('queue');
   // Cloud dialogs animate in after authentication. Do not act on the home page
   // beneath their backdrop while waiting for a recognized dialog control.
   if (dom.overlay) return screen('loading');
@@ -33,7 +36,6 @@ function classify({ dom, items, size }) {
     return { screens: [], targets };
   }
   if (dom.loading) return screen('loading');
-  if (dom.queue) return screen('queue');
   if (dom.enter) { targets.push({ label: '进入游戏', source: 'dom' }); return screen('authenticated'); }
   if (dom.start) { targets.push({ label: '开始游戏', source: 'dom' }); return screen('guest'); }
   return { screens: [], targets };

@@ -56,6 +56,7 @@ async function refresh(){if(busy)return;busy=true;try{const s=await window.daily
  const r=s.record?.relic;$('stamina-evidence').textContent=r?.status==='completed'?`实测体力 ${r.stamina} < 停止阈值 ${r.threshold||40}`:'体力低于本次停止阈值';
  const next=s.nextAt?`下次检查：${dateTime(s.nextAt)}（上海时间）`:'';
  $('next').textContent=s.preview?'预览模式 · 不运行定时任务或修改 Windows 自启动':paused?`今日已暂停，${dateTime(s.resetAt)} 重置后恢复。${next}`:s.record?.status==='partial'?`本次计划已结束，活跃不足；本日不自动补刷。${next}`:s.record?.status==='completed'?`今日计划已完成。${next}`:!s.settings.enabled?'定时未启用 · 可手动恢复未完成任务':`${s.attempt?.day===s.day?s.attempt.reason||'':''} ${next}`;
+ if(s.wakeError)$('next').textContent+=' · '+s.wakeError;
  if(s.attention&&s.attention.id!==lastAttention){lastAttention=s.attention.id;if(s.attention.kind==='login'){$('login-panel').open=true;$('login-panel').scrollIntoView({block:'center'});}else{$('logs').closest('details').open=true;$('logs').scrollIntoView({block:'center'});}}
  if(/LOGIN_INPUT_REQUIRED|sms_wait|code_rejected/.test(s.lastLine))$('login-panel').open=true;
  }finally{busy=false;}}

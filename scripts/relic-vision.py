@@ -3,6 +3,23 @@ import cv2
 import numpy as np
 from PIL import Image
 
+def compare(request):
+    with Image.open(request['path']) as a, Image.open(request['compare']) as b:
+        if a.size != b.size:
+            return {'unchanged': False}
+        a, b = a.convert('RGB'), b.convert('RGB')
+        def similar(x, y):
+            delta = np.abs(np.asarray(x, dtype=np.int16) - np.asarray(y, dtype=np.int16))
+            return float(delta.mean()) < 3 and float((delta.max(axis=2) > 20).mean()) < .01
+        if not similar(a.resize((320,180)), b.resize((320,180))):
+            return {'unchanged': False}
+        for point in request['points']:
+            x, y = point['x'], point['y']
+            box = (max(0,int(x-90)),max(0,int(y-24)),min(a.width,int(x+90)),min(a.height,int(y+24)))
+            if not similar(a.crop(box), b.crop(box)):
+                return {'unchanged': False}
+        return {'unchanged': True}
+
 def analyze(file):
     # The cloud stream is letterboxed 16:9. Inspect the auto icon, not scene colors.
     im = Image.open(file).convert('RGB')
@@ -42,6 +59,7 @@ if __name__ == "__main__":
     else:
         for line in sys.stdin:
             try:
-                print(json.dumps({"items":analyze(json.loads(line)["path"])}),flush=True)
+                request=json.loads(line)
+                print(json.dumps({"items":compare(request) if request.get('compare') else analyze(request['path'])}),flush=True)
             except Exception as error:
                 print(json.dumps({"error":str(error)}),flush=True)

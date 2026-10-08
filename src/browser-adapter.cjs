@@ -24,6 +24,7 @@ class BrowserAdapter {
   async observe() {
     if (this.observing) throw new Error('OBSERVATION_ALREADY_RUNNING');
     this.observing = true;
+    const startedAt=Date.now(),timing={};
     try {
       const page = this.page;
       const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
@@ -49,18 +50,21 @@ class BrowserAdapter {
         loading: /游戏启动中|正在检测网络环境|等待时间较长/.test(body), queue: /排队中|前方还有|预计等待/.test(body) };
       const screenshot = path.join(this.directory, 'latest.png');
       const capturedAt=Date.now();
-      const items = await require('./capture.cjs').capture(page, screenshot, this.ocr, {size, recognize: player});
+      timing.domMs=capturedAt-startedAt;
+      const items = await require('./capture.cjs').capture(page, screenshot, this.ocr, {size, recognize: player,timing});
       const capturedSize=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
       const viewportStable=size.width===capturedSize.width&&size.height===capturedSize.height;
       const classified = require('./screen.cjs').classify({ dom, items, size });
       const signature = createHash('sha256').update(JSON.stringify({ size, screens: classified.screens,
         text: classified.targets.map(t => t.label).filter(t => !/ms$|^\d+$|CNPROD/i.test(t)) })).digest('hex');
       const observation = { ...classified, id: `${this.epoch}:${++this.seq}`, seq: this.seq,
-        epoch: this.epoch, capturedAt,observedAt: Date.now(), signature, screenshot, size, viewportStable, simulation: false };
+        epoch: this.epoch, capturedAt,observedAt: Date.now(), signature, screenshot, size, viewportStable, simulation: false,timing };
+      const metricsAt=Date.now();
       observation.videoMetrics=await page.evaluate(async()=>{
         const metrics=window.__honkaiVideoMetrics?await Promise.race([window.__honkaiVideoMetrics(),new Promise(r=>setTimeout(()=>r({available:false,reason:'timeout'}),1000))]):{available:false};
         return {...metrics,videos:[...document.querySelectorAll('video')].map(v=>{const q=v.getVideoPlaybackQuality?.();return {width:v.videoWidth,height:v.videoHeight,readyState:v.readyState,totalVideoFrames:q?.totalVideoFrames,droppedVideoFrames:q?.droppedVideoFrames};})};
       }).catch(()=>({available:false}));
+      timing.videoMetricsMs=Date.now()-metricsAt;timing.adapterMs=Date.now()-startedAt;
       await fs.writeFile(path.join(this.directory, 'observation.json'), JSON.stringify(observation, null, 2));
       this.latest = observation;
       return observation;

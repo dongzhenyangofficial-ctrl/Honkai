@@ -15,5 +15,12 @@ const assert=require('node:assert/strict'),{create,tick}=require('../src/commiss
  c=create();const empty={screens:[],targets:['委托','委托奖励i','变更委托','委托正在进行中，请等待奖励帕！','已进行：0/30小时'].map(label=>({label}))};
  io.observe=async()=>empty;await tick({},io,storage);assert.equal(c.noRewardsAvailable,true);assert.equal(c.claimVerified,false);
  io.observe=async()=>({screens:[{name:'world'}],targets:[]});await tick({},io,storage);assert.equal(c.status,'completed');
+ const {resumeContext}=require('../src/commission-workflow.cjs');
+ c=resumeContext({...create(),claimSubmitted:true,claimAttempts:2,claimAttemptAt:1,claimVerified:false,keyRetries:1,worldClickRetries:2,pending:{screen:'world'},error:'old',runtime:{},stability:{}});
+ assert.equal(c.keyRetries,undefined);assert.equal(c.pending,null);assert.equal(c.error,undefined);assert.equal(c.claimAttempts,2);assert.equal(c.claimSubmitted,true);
+ commands.length=0;await tick({},io,storage);assert.equal(commands[0].key,'Escape');assert.equal(commands[0].intent,'open_phone');
+ for(let n=0;n<2;n++){c.pending.at-=5100;await tick({},io,storage);}
+ c.pending.at-=5100;await tick({},io,storage);
+ assert.equal(c.error,'MENU_TRANSITION_NOT_CONFIRMED');assert.equal(commands.length,3);assert.ok(commands.every(x=>x.action==='key'));
  console.log('PASS offline commission: independent lifecycle, verified reward then exit, duplicate prevention, uncertain claim stops');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,7 +1,7 @@
 const limits={total:20*60e3,noProgress:20*60e3,queue:Infinity,loading:3*60e3,needs_input:5*60e3,waiting_for_evidence:60e3,quality:90e3,unknown:2*60e3,battle:20*60e3};
 function check(c,o,screen,now=Date.now(),options={}){
  const l={...limits,...options},r=c.runtime||={startedAt:now,lastProgressAt:now,seen:[],waitKey:null,waitSince:now};
- if(screen==='queue'){r.startedAt=now;r.lastProgressAt=now;r.waitSince=now;return true;}
+ if(screen==='queue'){r.startedAt=now;r.lastProgressAt=now;r.waitKey='queue';r.waitSince=now;return true;}
  const value=[screen,c.currentStamina??null,...o.targets.map(t=>t.label).filter(s=>/^挑战次数\d+$|^\d+\/\d+$/.test(s))].join('|');
  if(!r.seen.includes(value)&&!['unknown','loading','queue'].includes(screen)){r.seen.push(value);r.lastProgressAt=now;r.seen=r.seen.slice(-200);}
  const poor=o.quality?.usable===false;

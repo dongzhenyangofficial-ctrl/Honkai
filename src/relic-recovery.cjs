@@ -35,7 +35,7 @@ function contracts(o, f, c) {
   if(c.pending?.action==='开始挑战'||c.pending?.action==='request_sms'||c.pending?.action==='submit_code')return {};
   return result;
 }
-async function recover({adapter,io,c,o,f,persist,issue,reason,agent,directory,buildContracts=contracts,prompt}) {
+async function recover({adapter,io,c,o,f,persist,issue,reason,agent,directory,buildContracts=contracts,prompt,revalidate}) {
   const now=Date.now();
   if(c.recoveryAfter&&now<c.recoveryAfter){c.status='waiting_for_recovery';await persist(c);return;}
   if((c.recoveryAttempts||0)>=3){c.status='needs_attention';c.error='RECOVERY_BUDGET_EXHAUSTED';await persist(c);return;}
@@ -52,7 +52,7 @@ async function recover({adapter,io,c,o,f,persist,issue,reason,agent,directory,bu
     }
     if(!allowed[decision.action]||!allowed[decision.action].expected.includes(decision.expected))throw Error('INVALID_AGENT_ACTION');
     const fresh=await io.observe(adapter);
-    if(signature(fresh)!==signature(o)){c.status='running';c.pending=null;c.history.push({type:'agent_stale_discarded'});await persist(c);return;}
+    if(signature(fresh)!==signature(o)&&!revalidate?.({fresh,decision,allowed})){c.status='running';c.pending=null;c.recoveryAfter=Date.now()+30000;c.history.push({type:'agent_stale_discarded'});await persist(c);return;}
     c.pending=null;c.status='running';c.unknownSince=null;c.retryCounts={};
     await issue(allowed[decision.action].command,decision.expected,fresh,'agent');
     if(allowed[decision.action].command.action==='scroll')c.pending=null;
