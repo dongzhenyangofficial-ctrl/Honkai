@@ -1,6 +1,6 @@
-const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto');
+const fs=require('node:fs/promises'),{randomUUID}=require('node:crypto');
 async function read(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
-async function write(file,data){await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file+'.tmp',JSON.stringify(data,null,2));await fs.rename(file+'.tmp',file);}
+const {write}=require('./atomic-json.cjs');
 const elapsed=(from,to)=>Math.max(0,to-from);
 function close(a,status,at){for(const s of a.stages)if(s.endedAt==null)s.endedAt=at;a.endedAt=at;a.updatedAt=at;a.status=status;}
 async function begin(file,day,source,now=Date.now()){

@@ -40,7 +40,6 @@ async function handle(adapter,input){
   }
   const directory=path.join(require('./data-root.cjs'),'artifacts/minigame');await fs.mkdir(directory,{recursive:true});
   if(input.openPhone){
-    await page.bringToFront();
     await page.evaluate(()=>document.exitPointerLock?.());
     await page.waitForFunction(()=>!document.pointerLockElement,{},{timeout:1500});
     await page.evaluate(()=>document.querySelector('.game-player__event-layer')?.focus({preventScroll:true}));

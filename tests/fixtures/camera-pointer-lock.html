@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camera input probe</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 20px; background: #10141c; color: #ecf0f6; }
+    h1 { font-size: 23px; margin: 0 0 12px; }
+    p { margin: 8px 0; }
+    button { padding: 10px 16px; margin: 8px 8px 8px 0; font: inherit; cursor: pointer; }
+    #status { padding: 12px; background: #1e2939; white-space: pre-wrap; }
+    #lock-area { height: 280px; display: grid; place-items: center; padding: 20px;
+      border: 3px dashed #64bcff; border-radius: 10px; cursor: crosshair; user-select: none;
+      text-align: center; background: #182a3b; }
+    #lock-area.locked { border-color: #7ee2a8; background: #173b2c; }
+    #events { height: 380px; overflow: auto; white-space: pre; background: #080b10;
+      padding: 12px; font-size: 12px; line-height: 1.5; }
+    #notice { min-height: 24px; color: #f7dc98; }
+  </style>
+</head>
+<body>
+  <h1>镜头输入诊断 / Camera input probe</h1>
+  <p>仅记录本页浏览器事件。点击按钮或大区域申请标准 Pointer Lock；按 Esc 可释放。</p>
+  <pre id="status" aria-live="polite"></pre>
+  <div>
+    <button id="request-lock" type="button">开启 Pointer Lock</button>
+    <button id="exit-lock" type="button">退出 Pointer Lock</button>
+    <button id="clear-events" type="button">清空事件</button>
+  </div>
+  <p id="notice" role="status"></p>
+  <div id="lock-area" tabindex="0">点击此区域锁定指针，然后移动鼠标<br>本页不连接任何外部地址</div>
+  <p>最近最多 100 条事件，最新事件在底部；时间为 ISO 时间与页面经过毫秒。</p>
+  <pre id="events" aria-label="输入事件日志"></pre>
+  <script>
+    'use strict';
+    const lockArea = document.getElementById('lock-area');
+    const status = document.getElementById('status');
+    const eventOutput = document.getElementById('events');
+    const notice = document.getElementById('notice');
+    const events = [];
+    let sequence = 0;
+    let lastRequestError = null;
+
+    function targetName(target) {
+      if (target === document) return 'document';
+      if (target === window) return 'window';
+      if (!target) return null;
+      return target.id ? '#' + target.id : (target.tagName || String(target));
+    }
+
+    function updateStatus() {
+      status.textContent = JSON.stringify({
+        hasFocus: document.hasFocus(),
+        visibilityState: document.visibilityState,
+        pointerLockElement: targetName(document.pointerLockElement),
+        requestPointerLockSupported: typeof lockArea.requestPointerLock === 'function',
+        lastRequestError,
+        eventCount: events.length,
+        totalEventsSinceClear: sequence
+      }, null, 2);
+      lockArea.classList.toggle('locked', document.pointerLockElement === lockArea);
+    }
+
+    function record(event, details = {}) {
+      events.push({
+        sequence: ++sequence,
+        time: new Date().toISOString(),
+        elapsedMs: Math.round(performance.now() * 100) / 100,
+        type: event.type,
+        isTrusted: event.isTrusted,
+        clientX: event.clientX ?? null,
+        clientY: event.clientY ?? null,
+        movementX: event.movementX ?? null,
+        movementY: event.movementY ?? null,
+        buttons: event.buttons ?? null,
+        target: targetName(event.target),
+        pointerLockElement: targetName(document.pointerLockElement),
+        ...details
+      });
+      if (events.length > 100) events.shift();
+      eventOutput.textContent = events.map(value => JSON.stringify(value)).join('\n');
+      eventOutput.scrollTop = eventOutput.scrollHeight;
+      updateStatus();
+    }
+
+    function recordRequestError(error) {
+      lastRequestError = { name: error.name, message: error.message };
+      notice.textContent = '申请失败：' + error.name + ': ' + error.message;
+      record({ type: 'request-error', isTrusted: false, target: lockArea }, lastRequestError);
+    }
+
+    function requestLock() {
+      lastRequestError = null;
+      notice.textContent = '正在申请标准 Pointer Lock…';
+      updateStatus();
+      try {
+        const pending = lockArea.requestPointerLock();
+        if (pending && typeof pending.catch === 'function') {
+          pending.catch(recordRequestError);
+        }
+      } catch (error) {
+        recordRequestError(error);
+      }
+    }
+
+    for (const type of ['mousemove', 'mousedown', 'mouseup', 'pointerlockchange', 'pointerlockerror']) {
+      document.addEventListener(type, record, true);
+    }
+    document.addEventListener('pointerlockchange', () => {
+      notice.textContent = document.pointerLockElement === lockArea ? '指针已锁定。' : '指针已释放。';
+    });
+    document.addEventListener('pointerlockerror', () => {
+      notice.textContent = lastRequestError
+        ? '申请失败：' + lastRequestError.name + ': ' + lastRequestError.message + ' (pointerlockerror)'
+        : '浏览器报告 pointerlockerror；请查看事件和浏览器状态。';
+    });
+    document.getElementById('request-lock').addEventListener('click', requestLock);
+    lockArea.addEventListener('click', () => {
+      if (document.pointerLockElement !== lockArea) requestLock();
+    });
+    document.getElementById('exit-lock').addEventListener('click', () => document.exitPointerLock());
+    document.getElementById('clear-events').addEventListener('click', () => {
+      events.length = 0;
+      sequence = 0;
+      lastRequestError = null;
+      eventOutput.textContent = '';
+      updateStatus();
+    });
+    window.addEventListener('focus', updateStatus);
+    window.addEventListener('blur', updateStatus);
+    document.addEventListener('visibilitychange', updateStatus);
+    setInterval(updateStatus, 250);
+    updateStatus();
+  </script>
+</body>
+</html>

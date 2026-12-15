@@ -23,3 +23,10 @@ outside allowedActions. If an irreversible start/SMS has uncertain effect, wait;
 do not replay it. Transient loading needs waiting, not escape. A fresh screenshot
 is checked after your decision; stale decisions are discarded. Your action being
 accepted is not proof of success: the next loop observes the result.
+
+The screenshot is attached directly, including for a headless Chrome session.
+If reconnect_stream is supplied and the image shows persistent corruption or a
+broken stream, choose it instead of repeating waits. It refreshes the same cloud
+page once; subsequent observations must reestablish login and game state.
+If auto is positively OFF, enable_auto can restore battle even when speed is
+unknown. Never infer that speed is ON from a successful auto toggle.

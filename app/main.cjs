@@ -20,7 +20,7 @@ async function syncWake(){
  catch(e){const message='系统唤醒安排失败：'+e.message;if(wakeError!==message)await log(message);wakeError=message;}
 }
 function releasePower(){taskPower.stop();}
-const env=()=>({...process.env,ELECTRON_RUN_AS_NODE:'1',HONKAI_HOME:data,HONKAI_DEV:development?'1':'0',HONKAI_SETTINGS_FILE:settingsFile,RELIC_RUNS:String(settings.runs),RELIC_DUNGEON:settings.dungeon,...(app.isPackaged?{OCR_EXE:path.join(process.resourcesPath,'vision','vision-worker.exe')}:development&&!process.env.OCR_EXE&&require('node:fs').existsSync(devVision)?{OCR_EXE:devVision}:{})});
+const env=()=>({...process.env,ELECTRON_RUN_AS_NODE:'1',HONKAI_BACKGROUND:'1',HONKAI_HOME:data,HONKAI_DEV:development?'1':'0',HONKAI_SETTINGS_FILE:settingsFile,RELIC_RUNS:String(settings.runs),RELIC_DUNGEON:settings.dungeon,...(app.isPackaged?{OCR_EXE:path.join(process.resourcesPath,'vision','vision-worker.exe')}:development&&!process.env.OCR_EXE&&require('node:fs').existsSync(devVision)?{OCR_EXE:devVision}:{})});
 function launch(script,args=[],extraEnv={}){return spawn(process.execPath,[path.join(engine,'scripts',script),...args],{cwd:engine,env:{...env(),...extraEnv},windowsHide:true,stdio:['ignore','pipe','pipe']});}
 async function request(body){const c=await product.read(path.join(data,'artifacts/host/connection.json'),null);if(!c)throw Error('浏览器尚未启动');const r=await fetch('http://127.0.0.1:'+c.port+'/task',{method:'POST',headers:{Authorization:'Bearer '+c.token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(60000)});const result=await r.json();if(!r.ok)throw Error(result.error||('请求失败：'+r.status));return result;}
 async function snapshot(){
@@ -59,7 +59,7 @@ async function start(manual=false,repeatRelic=false){
  notifier.reset();lastLine='正在启动云星铁';await log(repeatRelic?'手动再次执行体力计划':manual?'手动恢复今日计划':'计划任务开始');
  if(token!==generation){await timing.finish(timingFile(runDay),attemptId,'stopped');return;}
  let child;
- try{child=launch('daily-cli.cjs',[],{HONKAI_RUN_DAY:runDay,HONKAI_ATTEMPT_ID:attemptId,HONKAI_REPEAT_RELIC:repeatRelic?'1':'0'});}catch(e){await timing.finish(timingFile(runDay),attemptId,'failed');notifier.send('failed');throw e;}
+ try{child=launch('daily-cli.cjs',[],{HONKAI_RUN_DAY:runDay,HONKAI_ATTEMPT_ID:attemptId,HONKAI_REPEAT_RELIC:repeatRelic?'1':'0',HONKAI_RECHECK_BLOCKED:manual?'1':'0'});}catch(e){await timing.finish(timingFile(runDay),attemptId,'failed');notifier.send('failed');throw e;}
  child.runDay=runDay;child.attemptId=attemptId;runner=child;
  // Buffer stream fragments: one task event may be split across multiple chunks.
  const output=()=>{let buffer='';return b=>{buffer+=b.toString();const lines=buffer.split(/\r?\n/);buffer=lines.pop();for(const line of lines.filter(Boolean)){lastLine=line;log(line).catch(()=>{});try{const e=JSON.parse(line);if(e.status==='LOGIN_INPUT_REQUIRED'||['login','sms_wait','code_rejected'].includes(e.phase))notifier.send('login');else if(['needs_attention','needs_input'].includes(e.status))notifier.send('attention');}catch{}}};};
@@ -69,12 +69,13 @@ async function start(manual=false,repeatRelic=false){
   const end=async(code,error)=>{if(ended)return;ended=true;
    try{
     const record=await product.read(path.join(data,'artifacts/daily',runDay+'.json'),null);
-    const outcome=child.stopRequested?'stopped':error||code!==0?'failed':['completed','partial','timed_out'].includes(record?.status)?record.status:'failed';
+    const outcome=child.stopRequested?'stopped':error||code!==0?'failed':['completed','partial','blocked','timed_out'].includes(record?.status)?record.status:'failed';
     await timing.finish(timingFile(runDay),attemptId,outcome);
     if(child.stopRequested)return;
-    if(outcome==='completed'||outcome==='partial'){
-     lastLine=outcome==='completed'?'今日三个目标已完成，游戏已退出':`本次计划已结束，活跃度 ${record.activity?.value??0}/500；本日不自动补刷`;
+    if(['completed','partial','blocked'].includes(outcome)){
+     lastLine=outcome==='blocked'?'遗器背包已满，未清理资产；已检查活跃并退出游戏，本日不自动重试':outcome==='completed'?'今日三个目标已完成，游戏已退出':`本次计划已结束，活跃度 ${record.activity?.value??0}/500；本日不自动补刷`;
      attempt={...attempt,day:runDay,nextAt:null,reason:outcome};await product.write(attemptFile,attempt);await log(lastLine);
+     if(outcome==='blocked')notifier.send('attention');
     }else{await defer('本次未完成：'+(error?.message||record?.failure?.error||code)+'；一小时后检查未完成阶段',runDay);notifier.send('failed');}
    }catch(e){lastLine='任务结束记录失败：'+e.message;notifier.send('failed');}
    finally{if(runner===child){runner=null;releasePower();}await syncWake();resolve();}
@@ -98,16 +99,25 @@ async function stop(mode='attempt'){
 }
 async function resumeDay(){if(preview)return;attempt={...attempt,pausedDay:null,nextAt:null};await product.write(attemptFile,attempt);lastLine='已恢复今日安排';await schedule();}
 async function schedule(){if(checking||runner||starting||stopping||preview)return;checking=true;try{
+ const today=product.gameDay();
  // Migrate only the obsolete lock-screen delay; preserve failures and user pauses.
  if(attempt?.reason==='电脑已锁定，将在一小时后重试'){attempt={...attempt,nextAt:null,reason:null};await product.write(attemptFile,attempt);}
- const r=await product.read(path.join(data,'artifacts/daily',product.gameDay()+'.json'),null);if(product.due(settings,r,attempt))await start();
+ const r=await product.read(path.join(data,'artifacts/daily',today+'.json'),null);
+ // A supervised CLI can finish outside this process. Retire this day's stale
+ // retry in memory and on disk before synchronizing its Windows wake trigger.
+ if(['completed','partial','blocked'].includes(r?.status)&&attempt?.day===today&&attempt.pausedDay!==today){
+  if(attempt.nextAt!==null||attempt.reason!==r.status){attempt={...attempt,nextAt:null,reason:r.status};await product.write(attemptFile,attempt);}
+  lastLine=r.status==='blocked'?'遗器背包已满，未清理资产；已检查活跃并退出游戏，本日不自动重试':r.status==='completed'?'今日计划已完成':`本次计划已结束，活跃度 ${r.activity?.value??0}/500；本日不自动补刷`;
+ }
+ if(product.due(settings,r,attempt))await start();
  }catch(e){await defer(e.message);}finally{await syncWake();checking=false;}}
 function loginItemSettings(value){
  // Electron needs the source entry point as well as --dev when launched by Windows.
  // Keep its registration separate from the installed app, and retain the data directory.
  return {openAtLogin:value.autoLaunch,path:process.execPath,
   ...(app.isPackaged?{}:{name:development?'local.startrail.daily.dev':'local.startrail.daily.source'}),
-  args:[...(app.isPackaged?[]:[`"${engine}"`,...(development?['--dev']:[])]),`"--app-home=${root}"`,'--tray']};
+  // Pass raw argv: Electron quotes each Windows login argument itself.
+  args:[...(app.isPackaged?[]:[engine,...(development?['--dev']:[])]),`--app-home=${root}`,'--tray']};
 }
 function show(){win.show();win.focus();}
 async function setup(){

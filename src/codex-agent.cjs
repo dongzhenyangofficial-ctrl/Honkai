@@ -40,7 +40,10 @@ class CodexAgent {
     }
     const input = prompt + '\n\nWORKFLOW INPUT:\n' + JSON.stringify(request);
     await fs.writeFile(path.join(this.directory, id + '.request.json'), JSON.stringify(request, null, 2));
-    const args = ['exec', '--skip-git-repo-check', '--ephemeral', '-s', 'read-only', '--color', 'never',
+    // Recovery uses its own CLI-compatible model rather than inheriting an
+    // app model alias from the user's global Codex configuration.
+    const model=this.options.model||process.env.HONKAI_RECOVERY_MODEL||'gpt-6-sol';
+    const args = ['exec', '--model', model, '--skip-git-repo-check', '--ephemeral', '-s', 'read-only', '--color', 'never',
       '--output-schema', schema, '-o', output];
     if (request.observation.screenshot) args.push('-i', path.resolve(request.observation.screenshot));
     args.push('-');

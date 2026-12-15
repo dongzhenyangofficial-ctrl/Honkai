@@ -21,6 +21,12 @@ const {capture}=require('../src/capture.cjs'),{OcrClient}=require('../src/ocr-cl
   assert.equal(eligible(input,o),true);
   assert.equal(eligible({...input,label:'领取奖励'},o),false);
   assert.equal(eligible({...input,label:'开始挑战'},o),false);
+  for(const [label,intent]of [['支援','support_open'],['支援角色','support_step'],['ZZZ','support_step']]){
+   const frame={...o,targets:[{...o.targets[0],label}]};
+   assert.equal(eligible({action:'click',label,intent,requiredLabels:[label]},frame),true);
+  }
+  assert.equal(eligible({...input,label:'确认',intent:'support_confirm'},o),false);
+  assert.equal(eligible({...input,label:'领取',intent:'support_step'},o),false);
   assert.equal(eligible({...input,rewardDismiss:true},o),false);
   assert.equal(eligible(input,{...o,observedAt:Date.now()-2000}),false);
   assert.equal(eligible(input,{...o,capturedAt:Date.now()-20000}),false);

@@ -31,16 +31,17 @@ function recognize(o){
   else if(wave)screen='battle';
   else if(o.screens?.length)screen=o.screens[0].name;
   else if(has('任务')||has('任务导航')||has('开拓任务'))screen='other_menu';
-  return {screen,labels,text,detailTitle:labels.find(t=>/之径[·・]侵蚀隧洞$/.test(t)),stamina:staminaTarget?parseInt(staminaTarget.label):null,staminaTarget,count:count?Number(count.label.slice(4)):null,countTarget:count,wave:wave?.label};
+  const inventoryFull=/背包内遗器持有数量已达上限|遗器背包已满/.test(text.replace(/\s/g,''));
+  return {screen,labels,text,inventoryFull,detailTitle:labels.find(t=>/之径[·・]侵蚀隧洞$/.test(t)),stamina:staminaTarget?parseInt(staminaTarget.label):null,staminaTarget,count:count?Number(count.label.slice(4)):null,countTarget:count,wave:wave?.label};
 }
-function newContext(epoch){return {version:3,runId:randomUUID(),createdAt:new Date().toISOString(),epoch,dungeon:'魔占之径',team:'default',mode:'drain_relic_stamina',cost:40,refill:false,status:'running',phase:'observe',pending:null,stamina:null,completedBattles:[],consumed:null,history:[],agentCalls:0,actions:0,autoConfirmed:false,detailProof:null,unknownSince:null,scrolls:0};}
+function newContext(epoch){return {version:3,runId:randomUUID(),createdAt:new Date().toISOString(),epoch,dungeon:'魔占之径',team:'default',mode:'drain_relic_stamina',cost:40,refill:false,status:'running',phase:'observe',pending:null,stamina:null,completedBattles:[],consumed:null,history:[],agentCalls:0,actions:0,autoState:'unknown',autoConfirmed:false,detailProof:null,unknownSince:null,scrolls:0};}
 async function initialize(adapter,input={}){
   if(input.phone)adapter.setPhone(input.phone);
   let c;
   if(input.resume){
     c=JSON.parse(await fs.readFile(stateFile,'utf8'));
     if(c.version!==3){const old=c;c=newContext(adapter.epoch);c.previousRunId=old.runId;}
-    c.status='running';c.unknownSince=null;c.autoConfirmed=false;c.autoOnFrames=0;delete c.error;
+    c.status='running';c.unknownSince=null;c.autoState='unknown';c.autoConfirmed=false;c.autoOnFrames=0;delete c.error;
     c.retryCounts={};c.recoveryAttempts=0;c.recoveryAfter=null;
     delete c.runtime;delete c.stability;delete c.dungeonSearch;delete c.speedUnknownSince;
     if(c.pending&&!['开始挑战','enable_auto'].includes(c.pending.action))c.pending=null;
@@ -54,12 +55,27 @@ async function initialize(adapter,input={}){
 async function tick(adapter,io,storage){
   const persist=storage?.save||save,c=storage?await storage.load():JSON.parse(await fs.readFile(stateFile,'utf8'));
   const o=await io.observe(adapter),f=recognize(o);
+  // Log what this frame proves, including early quality/timeout returns.
+  c.autoState=f.screen==='battle'&&o.quality?.usable!==false&&['on','off'].includes(o.relicVision?.auto)?o.relicVision.auto:'unknown';
+  c.autoConfirmed=c.autoState==='on';
   if(['paused','blocked','timed_out'].includes(c.status))return {context:c,observation:o};
+  if(f.inventoryFull&&o.quality?.usable!==false&&o.viewportStable!==false){
+    c.status='blocked';c.phase='inventory_full';c.error='RELIC_INVENTORY_FULL';
+    c.blockedEvidence=o.screenshot;c.latestObservation=o.screenshot;
+    c.history.push({type:'inventory_full',at:Date.now(),observation:o.screenshot,rejectedPending:c.pending});
+    c.pending=null;c.detailProof=null;delete c.support;
+    await persist(c);return {context:c,observation:o};
+  }
   const live=require('./live-relic-settings.cjs');
   live.apply(c,await (io.settings?io.settings():live.read()),f.screen);
-  if(!guard.check(c,o,f.screen)){await persist(c);return {context:c,observation:o};}
+  // A long, recognized battle is not time spent navigating without progress.
+  if(c.lastScreen==='battle'&&f.screen!=='battle'&&c.runtime)c.runtime.lastProgressAt=Date.now();
+  if(!guard.check(c,o,f.screen,Date.now(),{noProgress:f.screen==='battle'?guard.limits.noProgress:3*60e3})){await persist(c);return {context:c,observation:o};}
   // Only continuous battle evidence belongs to this recognition timeout.
   if(f.screen!=='battle'){delete c.speedUnknownSince;c.speedConfirmed=false;}
+  if(!['battle','unknown','loading'].includes(f.screen)){
+    delete c.speedDeferred;delete c.speedRetryAfter;delete c.speedAdjusting;delete c.speedAdjustmentAttempts;
+  }
   if(o.quality?.usable===false){c.status='waiting_for_evidence';c.phase='quality_wait';await persist(c);return {context:c,observation:o};}
   if(o.simulation===false&&['details','result','guide_index'].includes(f.screen)&&!guard.stable(c,[f.screen,f.stamina,f.count,f.labels.includes('退出关卡')].join('|'))){c.status='running';await persist(c);return {context:c,observation:o};}
   if(c.epoch!==o.epoch){c.history.push({type:'session_changed'});c.epoch=o.epoch;c.pending=null;c.detailProof=null;delete c.support;delete c.dungeonSearch;}
@@ -81,7 +97,19 @@ async function tick(adapter,io,storage){
     c.retryCounts[retryKey]=(c.retryCounts[retryKey]||0)+1;
     c.pending={action,screen:f.screen,at:Date.now(),expected};c.actions++;
     c.history.push({type:'issued',...c.pending,source,observation:observed.screenshot});await persist(c);
-    try {await io.handle(adapter,{...command,deadline:c.runtime.startedAt+guard.limits.total,observationId:observed.id,reason:'relic-'+source+':'+f.screen});}
+    try {
+      if(command.action==='reconnect_stream'){
+        c.streamReconnects=(c.streamReconnects||0)+1;await persist(c);
+      }
+      await io.handle(adapter,{...command,deadline:c.runtime.startedAt+guard.limits.total,observationId:observed.id,reason:'relic-'+source+':'+f.screen});
+      // The executor includes prechecks and post-input OCR. Their latency is
+      // not time spent waiting for the next frame to acknowledge this action.
+      if(c.pending)c.pending.at=Date.now();
+      if(command.action==='reconnect_stream'){
+        c.pending=null;c.unknownSince=null;c.detailProof=null;delete c.dungeonSearch;
+        c.retryCounts={};c.history.push({type:'stream_reconnected',verified:false,at:Date.now()});
+      }
+    }
     catch(error){
       if(!['ACTION_PRECONDITION_CHANGED','AUTO_OFF_PRECONDITION_CHANGED','SPEED_OFF_PRECONDITION_CHANGED','AUTO_ON_PRECONDITION_CHANGED','VIEWPORT_CHANGED','STALE_OBSERVATION','TARGET_MISSING'].includes(error.message))throw error;
       c.history.push({type:'discarded_before_input',reason:error.message});c.pending=null;c.retryCounts[retryKey]=Math.max(0,c.retryCounts[retryKey]-1);await persist(c);return false;
@@ -91,8 +119,32 @@ async function tick(adapter,io,storage){
   const key=key=>issue({action:'key',key});
   if(c.pending?.action==='support_step'&& (o.simulation!==false||Date.now()-c.pending.at>1500))c.pending=null;
   if(c.pending?.action==='submit_code'&&f.screen==='code_rejected'&&!o.facts?.codeAvailable)c.pending=null;
+  // An unacknowledged start is not permission to click it again. Leave the
+  // positively recognized team screen, then obtain a new dungeon/count/power
+  // proof through the normal details path. Bound this across screen changes.
+  if(c.pending?.action==='开始挑战'&&f.screen==='team'&&Date.now()-c.pending.at>30000){
+    if((c.startReconciliations||0)>=2){
+      c.status='needs_attention';c.error='START_CHALLENGE_NOT_ACCEPTED';
+      await persist(c);return {context:c,observation:o};
+    }
+    const pending={...c.pending};
+    if(await issue({action:'key',key:'Escape',intent:'recheck_start',requiredLabels:['队伍','开始挑战']},'details')!==false){
+      c.startReconciliations=(c.startReconciliations||0)+1;
+      c.history.push({type:'start_reconciliation',pending,observation:o.screenshot,verified:false});
+      c.detailProof=null;delete c.support;
+    }else c.pending=pending;
+    await persist(c);return {context:c,observation:o};
+  }
   if(c.pending){
-    if(c.pending.screen===f.screen&&['support_confirm','support_open','support_exit','exit_result','drag','挑战','侵蚀隧洞','key','enter_dungeon','open_survival','open_guide','close_menu','open_cavern','click'].includes(c.pending.action)&&Date.now()-c.pending.at>5000){
+    // An unresolved speed toggle must not hold AUTO OFF for the 90-second
+    // generic action timeout. Abandon speed adjustment, never replay it blind.
+    if(['enable_speed','disable_auto'].includes(c.pending.action)&&f.screen==='battle'&&o.relicVision?.speed==='unknown'&&['on','off'].includes(o.relicVision?.auto)&&Date.now()-c.pending.at>5000){
+      c.history.push({type:'speed_deferred',action:c.pending.action,observation:o.screenshot});c.pending=null;c.speedDeferred=true;
+      c.speedAdjusting=false;c.speedRetryAfter=Date.now()+10000;
+    }
+  }
+  if(c.pending){
+    if(c.pending.screen===f.screen&&['recheck_start','support_confirm','support_open','support_exit','exit_result','drag','挑战','侵蚀隧洞','key','enter_dungeon','open_survival','open_guide','close_menu','open_cavern','click'].includes(c.pending.action)&&Date.now()-c.pending.at>5000){
       c.history.push({type:'reobserve_control',action:c.pending.action,observation:o.screenshot});c.pending=null;
     }
   }
@@ -147,9 +199,37 @@ async function tick(adapter,io,storage){
     if(command&&await issue(command)===false)c.support=before;
   }else if(f.screen==='battle'){
     c.wave=f.wave;c.battleEvidence=o.screenshot;c.unknownSince=null;
-    if(!['on','off'].includes(o.relicVision?.speed)){c.speedConfirmed=false;c.autoOnFrames=0;c.speedUnknownSince??=Date.now();if(Date.now()-c.speedUnknownSince>30000){await route('SPEED_STATE_UNRECOGNIZED');await persist(c);return {context:c,observation:o};}}else {delete c.speedUnknownSince;if(c.error==='SPEED_STATE_UNRECOGNIZED')delete c.error;}
+    // Deferral means wait for evidence, not disable speed correction forever.
+    // Every resulting toggle still receives an independent fresh-frame check.
+    if(['on','off'].includes(o.relicVision?.speed)&&Date.now()>=(c.speedRetryAfter||0)&&(c.speedAdjustmentAttempts||0)<3)delete c.speedDeferred;
+    if(o.relicVision?.speed==='on'){delete c.speedDeferred;c.speedAdjusting=false;}
+    if(o.relicVision?.speed==='off'&&!c.speedAdjusting&&(c.speedAdjustmentAttempts||0)>=3)c.speedDeferred=true;
+    if(!['on','off'].includes(o.relicVision?.speed)||c.speedDeferred){
+      c.speedConfirmed=o.relicVision?.speed==='on';
+      if(['on','off'].includes(o.relicVision?.auto))c.speedDeferred=true;
+      if(!['on','off'].includes(o.relicVision?.speed)||!['on','off'].includes(o.relicVision?.auto))c.speedUnknownSince??=Date.now();
+      else delete c.speedUnknownSince;
+      // Speed is an optimization. Never strand a positively recognized manual
+      // battle waiting for a speed template; the executor rechecks AUTO OFF.
+      if(o.relicVision?.auto==='off'){
+        c.autoOnFrames=0;await issue({action:'click',...o.relicVision.autoTarget,requireAutoOff:true});
+      }else if(o.relicVision?.auto==='on'){
+        c.autoConfirmed=true;c.autoEvidence=o.screenshot;c.autoOnFrames=(c.autoOnFrames||0)+1;c.status=c.autoOnFrames>=2?'auto_ready':'running';
+      }else {
+        c.autoOnFrames=0;
+        if(Date.now()-c.speedUnknownSince>30000)await route('SPEED_STATE_UNRECOGNIZED');
+      }
+      await persist(c);return {context:c,observation:o};
+    }else {delete c.speedUnknownSince;if(c.error==='SPEED_STATE_UNRECOGNIZED')delete c.error;}
     c.speedConfirmed=o.relicVision?.speed==='on';
-    if(!c.speedConfirmed){c.autoOnFrames=0;c.status='running';if(o.relicVision?.speed==='off'){if(o.relicVision?.auto==='on')await issue({action:'click',...o.relicVision.autoTarget,requireAutoOn:true,intent:'disable_auto'});else if(o.relicVision?.auto==='off')await issue({action:'click',...o.relicVision.speedTarget,requireSpeedOff:true,intent:'enable_speed'});}}
+    if(!c.speedConfirmed){
+      c.autoOnFrames=0;c.status='running';
+      if(o.relicVision?.speed==='off'&&['on','off'].includes(o.relicVision?.auto)){
+        if(!c.speedAdjusting){c.speedAdjustmentAttempts=(c.speedAdjustmentAttempts||0)+1;c.speedAdjusting=true;}
+        if(o.relicVision.auto==='on')await issue({action:'click',...o.relicVision.autoTarget,requireAutoOn:true,intent:'disable_auto'});
+        else await issue({action:'click',...o.relicVision.speedTarget,requireSpeedOff:true,intent:'enable_speed'});
+      }
+    }
     else if(o.relicVision?.auto==='on'){c.autoConfirmed=true;c.autoEvidence=o.screenshot;c.autoOnFrames=(c.autoOnFrames||0)+1;c.status=c.autoOnFrames>=2?'auto_ready':'running';}
     else {c.autoOnFrames=0;if(o.relicVision?.auto==='off'){
       c.autoOffEvidence=o.screenshot;await issue({action:'click',...o.relicVision.autoTarget,requireAutoOff:true});
@@ -170,10 +250,10 @@ async function tick(adapter,io,storage){
     if(f.labels.includes('退出关卡'))await issue({action:'click',label:'退出关卡',intent:'exit_result',requiredLabels:[title,'退出关卡']},'world');
     else {c.resultWaitSince??=Date.now();if(Date.now()-c.resultWaitSince>30000)await route('RESULT_EXIT_NOT_VISIBLE');}
   }
-  else if(f.screen==='world'){c.autoOnFrames=0;c.scrolls=0;delete c.dungeonSearch;await key('F4');}
+  else if(f.screen==='world'){c.autoOnFrames=0;c.scrolls=0;delete c.dungeonSearch;await issue({action:'key',key:'F4',intent:'open_guide',requireScreen:'world'},'guide');}
   else if(f.screen==='guide'){
     const t=o.targets.find(t=>t.label==='星际和平指南');
-    await issue({action:'click',x:t.x+211.5*s,y:t.y+105.5*s,requiredLabels:['星际和平指南']});
+    await issue({action:'click',x:t.x+211.5*s,y:t.y+105.5*s,intent:'open_survival',requiredLabels:['星际和平指南']});
   }else if(f.screen==='guide_index'){
     if(f.stamina!==null){c.stamina=f.stamina;c.staminaObservedAt=o.observedAt;}
     if(f.stamina!==null&&require('./relic-budget.cjs').budget(c,f.stamina)===0){c.status='completed';c.completionReason=c.challengeLimit?'observed_stamina_below_target_threshold':'observed_stamina_below_40';c.completionEvidence=o.screenshot;}

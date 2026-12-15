@@ -1,0 +1,177 @@
+[
+  {
+    "source": "1795659408232.json",
+    "size": {
+      "width": 1440,
+      "height": 900
+    },
+    "targets": [
+      {
+        "label": "12+",
+        "x": 70.5,
+        "y": 117.5,
+        "source": "ocr"
+      },
+      {
+        "label": "CADPA",
+        "x": 70,
+        "y": 151.5,
+        "source": "ocr"
+      },
+      {
+        "label": "适龄提示",
+        "x": 70,
+        "y": 173,
+        "source": "ocr"
+      },
+      {
+        "label": "用户协议和隐私政策更新提示",
+        "x": 720,
+        "y": 362,
+        "source": "ocr"
+      },
+      {
+        "label": "感谢您使用本游戏，您使用本游戏前应当阅读并同意《用户",
+        "x": 717.5,
+        "y": 399.5,
+        "source": "ocr"
+      },
+      {
+        "label": "协议》、《隐私政策》、《儿童隐私政策》和《第三方信息",
+        "x": 718,
+        "y": 420.5,
+        "source": "ocr"
+      },
+      {
+        "label": "共享清单》。当您点击同意并开始使用产品服务时，即表示",
+        "x": 718.5,
+        "y": 440,
+        "source": "ocr"
+      },
+      {
+        "label": "您已理解并同意该条款内容，该条款将对您产生法律约束",
+        "x": 712,
+        "y": 460.5,
+        "source": "ocr"
+      },
+      {
+        "label": "力。如您拒绝，将无法进入游戏。",
+        "x": 639,
+        "y": 480.5,
+        "source": "ocr"
+      },
+      {
+        "label": "拒绝",
+        "x": 631.5,
+        "y": 534.5,
+        "source": "ocr"
+      },
+      {
+        "label": "接受",
+        "x": 809,
+        "y": 534.5,
+        "source": "ocr"
+      },
+      {
+        "label": "GNPR0DWin4.7.0_D17006872_A17006872_L17006872",
+        "x": 191.5,
+        "y": 840,
+        "source": "ocr"
+      }
+    ]
+  },
+  {
+    "source": "splash-1795745094917.json",
+    "size": {
+      "width": 1440,
+      "height": 900
+    },
+    "targets": [
+      {
+        "label": "84ms",
+        "x": 1415.75,
+        "y": 77.5,
+        "source": "ocr"
+      },
+      {
+        "label": "miHoYo",
+        "x": 719.5,
+        "y": 418.75,
+        "source": "ocr"
+      },
+      {
+        "label": "TECHOTAKUSSAVETHEWORLD",
+        "x": 718,
+        "y": 486,
+        "source": "ocr"
+      },
+      {
+        "label": "审批文号：国新出审[2023]16号ISBN978-7-498-10006-1出版单位：上海声像电子出版社",
+        "x": 720.5,
+        "y": 800,
+        "source": "ocr"
+      },
+      {
+        "label": "著作权人：上海米哈游海渊城科技有限公司",
+        "x": 721,
+        "y": 824.5,
+        "source": "ocr"
+      },
+      {
+        "label": "CNPR0DWin4.7.0_D17006872_A17006872_L17006872",
+        "x": 190.5,
+        "y": 841,
+        "source": "ocr"
+      }
+    ],
+    "domEvidence": {
+      "login": false,
+      "enter": false,
+      "start": false,
+      "notice": false,
+      "overlay": false,
+      "player": true,
+      "agreement": false,
+      "loading": false,
+      "queue": false
+    }
+  },
+  {
+    "source": "splash-1795745106332.json",
+    "size": {
+      "width": 1440,
+      "height": 900
+    },
+    "targets": [
+      {
+        "label": "网络差",
+        "x": 1414,
+        "y": 76,
+        "source": "ocr"
+      },
+      {
+        "label": "崩坏",
+        "x": 590,
+        "y": 379.5,
+        "source": "ocr"
+      },
+      {
+        "label": "PR0DWin4.7.0_D17006872_A17006872_L17006872",
+        "x": 199.5,
+        "y": 841.5,
+        "source": "ocr"
+      }
+    ],
+    "domEvidence": {
+      "login": false,
+      "enter": false,
+      "start": false,
+      "notice": false,
+      "overlay": false,
+      "player": true,
+      "agreement": false,
+      "loading": false,
+      "queue": false
+    }
+  }
+]

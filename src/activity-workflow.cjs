@@ -9,7 +9,7 @@ function facts(o){
  const value=o.targets.find(t=>/^\d+$/.test(t.label)&&Math.abs(t.x-(left+257*s))<25*s&&Math.abs(t.y-(top+270*s))<20*s);
  const claims=o.targets.filter(t=>t.label==='领取'&&t.y>top+500*s).sort((a,b)=>a.x-b.x);
  const cardKey=o.targets.filter(t=>t.x>left+200*s&&t.x<left+425*s&&t.y>top+350*s&&t.y<top+450*s).map(t=>t.label).join('|');
- return {screen:has('获得物品')?'reward':has('每日实训')?'activity':has('星际和平指南')?'guide':o.targets.some(t=>/之径[·・]侵蚀隧洞$/.test(t.label))&&has('挑战')?'details':has('委托')&&has('好友')?'menu':o.screens?.[0]?.name||'unknown',value:value?Number(value.label):null,cardKey,claim:claims[0],s,left,top};
+ return {screen:has('获得物品')?'reward':has('每日实训')?'activity':has('星际和平指南')?'guide':o.targets.some(t=>/之径[·・]侵蚀隧洞$/.test(t.label))&&has('挑战')?'details':has('队伍')&&has('开始挑战')?'team':has('委托')&&has('好友')?'menu':o.screens?.[0]?.name||'unknown',value:value?Number(value.label):null,cardKey,claim:claims[0],s,left,top};
 }
 async function tick(adapter,io,storage){
  const c=storage?await storage.load():JSON.parse(await fs.readFile(path.join(dir,'context.json'),'utf8')),persist=storage?.save||save;
@@ -48,10 +48,11 @@ async function tick(adapter,io,storage){
    }else if(visible||c.rewardConfirmed){c.rewardPopupEvidence=c.rewardEvidence;c.rewardEvidence=o.screenshot;c.status=f.value>=500?'completed':'partial';}
    else {c.status='needs_attention';c.error='ACTIVITY_GIFTS_UNREADABLE';}
   }else {c.status='needs_attention';c.error='ACTIVITY_VALUE_UNREADABLE';}
- }else if(f.screen==='world')await act({action:'key',key:'F4'},'open_guide');
+ }else if(f.screen==='world')await act({action:'key',key:'F4',intent:'open_guide',requireScreen:'world'},'open_guide');
  else if(f.screen==='guide'){
   const t=o.targets.find(t=>t.label==='星际和平指南');await act({action:'click',x:t.x+151*f.s,y:t.y+120*f.s,requiredLabels:['星际和平指南']},'open_training');
  }else if(f.screen==='details')await act({action:'key',key:'Escape',requiredLabels:[o.targets.find(t=>/之径[·・]侵蚀隧洞$/.test(t.label)).label,'挑战']},'close_details');
+ else if(f.screen==='team')await act({action:'key',key:'Escape',requiredLabels:['队伍','开始挑战']},'close_team');
  else if(f.screen==='menu')await act({action:'key',key:'Escape',requiredLabels:['委托','好友']},'close_menu');
  else {c.waitSince??=Date.now();if(Date.now()-c.waitSince>30000){c.status='needs_attention';c.error='ACTIVITY_UNKNOWN_SCREEN';}}
  await persist(c);return {context:c,observation:o};

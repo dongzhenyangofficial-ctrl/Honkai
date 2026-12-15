@@ -12,7 +12,7 @@ async function send(page,frame){
  let failure=null;const listener=async response=>{try{if(new URL(response.url()).pathname.endsWith('/createLoginCaptcha'))failure=responseResult(await response.json());}catch{}};
  page.on('response',listener);
  try{
-  await page.bringToFront();await frame.getByRole('button',{name:'获取验证码',exact:true}).click({timeout:5000});
+  await frame.getByRole('button',{name:'获取验证码',exact:true}).click({timeout:5000});
   const end=Date.now()+8000;
   while(Date.now()<end){if(failure)return failure;const text=await frame.locator('body').innerText();if(sent(text))return {status:'sent',message:'验证码已发送，请填写本次验证码'};await new Promise(r=>setTimeout(r,250));}
   return failure||await confirm(frame,1);

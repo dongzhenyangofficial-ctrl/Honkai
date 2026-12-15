@@ -25,7 +25,7 @@ const fs=require('node:fs/promises'),path=require('node:path');
     console.log(JSON.stringify({runId:c.runId,resumed:process.argv.includes('--resume'),context:path.join(dir,'runs',c.runId,'context.json')}));
     while(true){
       const r=await request({action:'tick'}),c=r.context;
-      console.log(JSON.stringify({phase:c.phase,status:c.status,stamina:c.stamina,batch:c.batch,auto:c.autoConfirmed,inputReason:c.inputReason,agentCalls:c.agentCalls,error:c.error,screenshot:r.observation.screenshot}));
+      console.log(JSON.stringify({phase:c.phase,status:c.status,stamina:c.stamina,batch:c.batch,auto:c.autoState||'unknown',inputReason:c.inputReason,agentCalls:c.agentCalls,error:c.error,screenshot:r.observation.screenshot}));
       if(c.status==='auto_ready'&&process.argv.includes('--until-auto'))break;
       if(!['running','auto_ready','waiting_for_evidence','waiting_for_recovery','needs_input'].includes(c.status)){if(['blocked','needs_attention'].includes(c.status))process.exitCode=1;break;}
       await new Promise(r=>setTimeout(r,require('../src/poll-policy.cjs').delay(c)));

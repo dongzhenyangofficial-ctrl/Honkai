@@ -12,18 +12,18 @@ async function run(frames,{rejectConfirm=false}={}){
  return {c,actions};
 }
 (async()=>{
- let r=await run([team,support,support,wolf,team,team]);
- assert.deepEqual(r.actions.map(a=>a.label||a.key),['支援','支援角色','zzz','入队','开始挑战']);
+ let r=await run([team,support,wolf,team,team]);
+ assert.deepEqual(r.actions.map(a=>a.label||a.key),['支援','zzz','入队','开始挑战']);
  assert.equal(r.c.support.result,'zzz_silver_wolf');
  r=await run([team,support,wolf,wolf,wolf,wolf,wolf],{rejectConfirm:true});
  assert.equal(r.c.support.phase,'verify');
  assert.equal(r.c.retryCounts['roster:support_confirm'],0);
  assert.equal(r.c.agentCalls,0);
- r=await run([team,support,support,wolf,team,team]);
+ r=await run([team,support,wolf,team,team]);
  assert.ok(r.c.detailProof);
  const selected=frame(['角色列表','支援角色','ZZZ','银狼','支援详情','确认']);
- r=await run([team,support,selected,selected,selected,team,team]);
- assert.deepEqual(r.actions.map(a=>a.label||a.key),['支援','支援角色','ZZZ','确认','开始挑战']);
+ r=await run([team,support,selected,team,team]);
+ assert.deepEqual(r.actions.map(a=>a.label||a.key),['支援','zzz','确认','开始挑战']);
  assert.equal(r.c.support.result,'zzz_silver_wolf');
  assert.equal(next({support:{phase:'done',result:'zzz_silver_wolf',owner:'ZZZ'}},selected).label,'确认');
  // Replay the real selection UI: its commit button is 确认, not 入队.
@@ -34,13 +34,14 @@ async function run(frames,{rejectConfirm=false}={}){
   const command=next({support:{phase:'verify',owner:'ZZZ'}},observed);
   assert.equal(command.label,'确认');assert.equal(command.intent,'support_confirm');
  }
- r=await run([team,support,support,support,team]);
- assert.deepEqual(r.actions.map(a=>a.label||a.key),['支援','支援角色','zzz','Escape','开始挑战']);
+ r=await run([team,support,support,team]);
+ assert.deepEqual(r.actions.map(a=>a.label||a.key),['支援','zzz','Escape','开始挑战']);
  assert.equal(r.c.support.result,'own_team');
  const empty=frame(['支援角色','入队']);
  r=await run([team,empty,empty,team]);
  assert.deepEqual(r.actions.map(a=>a.label||a.key||a.action),['支援','scroll','Escape','开始挑战']);
  assert.equal(r.c.support.result,'own_team');
+ assert.equal(next({},frame(['角色列表','支援角色'])).label,'支援角色');
  const c={support:{phase:'search',scrolls:0}};
  assert.equal(next(c,frame(['支援角色','ZZZ（备注）'])).label,'ZZZ（备注）');
  assert.equal(next({support:{phase:'search',scrolls:0}},frame(['支援角色','zzzSomeone'])).action,'scroll');

@@ -1,0 +1,177 @@
+{
+  "source": "2026-10-10 failed run, anonymized replay fixture",
+  "observation": {
+    "screens": [],
+    "targets": [
+      {
+        "label": "6/10",
+        "x": 81,
+        "y": 63,
+        "source": "ocr"
+      },
+      {
+        "label": "「灯塔]",
+        "x": 1120.5,
+        "y": 78,
+        "source": "ocr"
+      },
+      {
+        "label": "区",
+        "x": 1318.5,
+        "y": 80.5,
+        "source": "ocr"
+      },
+      {
+        "label": "1不稳定",
+        "x": 1411,
+        "y": 78,
+        "source": "ocr"
+      },
+      {
+        "label": "支援",
+        "x": 730,
+        "y": 690,
+        "source": "ocr"
+      },
+      {
+        "label": "10000",
+        "x": 813,
+        "y": 687.5,
+        "source": "ocr"
+      },
+      {
+        "label": "G",
+        "x": 45.5,
+        "y": 712,
+        "source": "ocr"
+      },
+      {
+        "label": "55",
+        "x": 727,
+        "y": 722,
+        "source": "ocr"
+      },
+      {
+        "label": "强化",
+        "x": 1353.5,
+        "y": 713,
+        "source": "ocr"
+      },
+      {
+        "label": "CEO",
+        "x": 34,
+        "y": 741,
+        "source": "ocr"
+      },
+      {
+        "label": "2681",
+        "x": 232.5,
+        "y": 766.5,
+        "source": "ocr"
+      },
+      {
+        "label": "50",
+        "x": 293,
+        "y": 761.5,
+        "source": "ocr"
+      },
+      {
+        "label": "4345",
+        "x": 572.5,
+        "y": 766.5,
+        "source": "ocr"
+      },
+      {
+        "label": "单攻",
+        "x": 1234,
+        "y": 787.5,
+        "source": "ocr"
+      }
+    ],
+    "id": "fixture-battle-speed-unknown:94",
+    "seq": 94,
+    "epoch": "fixture-battle-speed-unknown",
+    "capturedAt": 1791601891147,
+    "observedAt": 1791601893250,
+    "signature": "223851b9f547d671142e72029aa73f9e7bd55a4e8f416834b251c07696ddfca3",
+    "screenshot": "recorded-frame.png",
+    "size": {
+      "width": 1440,
+      "height": 900
+    },
+    "viewportStable": true,
+    "simulation": false,
+    "timing": {
+      "domMs": 9,
+      "screenshotMs": 461,
+      "normalizeAndOcrMs": 1636,
+      "videoMetricsMs": 3,
+      "adapterMs": 2115,
+      "iconsMs": 61,
+      "observationMs": 2179
+    },
+    "videoMetrics": {
+      "available": true,
+      "streams": [
+        {
+          "packetsLost": 146,
+          "packetsReceived": 159743,
+          "framesDecoded": 6436,
+          "framesDropped": 15,
+          "totalDecodeTime": 4.91726,
+          "jitter": 0.011,
+          "freezeCount": 12,
+          "frameWidth": 1920,
+          "frameHeight": 1080
+        }
+      ],
+      "videos": []
+    },
+    "relicVision": {
+      "activityGifts": [
+        {
+          "value": 100,
+          "claimable": true
+        },
+        {
+          "value": 200,
+          "claimable": false
+        },
+        {
+          "value": 300,
+          "claimable": true
+        },
+        {
+          "value": 400,
+          "claimable": false
+        },
+        {
+          "value": 500,
+          "claimable": false
+        }
+      ],
+      "speed": "unknown",
+      "speedTarget": {
+        "x": 1245.1898734177216,
+        "y": 81.45569620253161
+      },
+      "speedGoldPixels": 0,
+      "speedTemplateScore": 0.819986879825592,
+      "speedOnTemplateScore": 0.7931893467903137,
+      "auto": "off",
+      "goldPixels": 0,
+      "offTemplateScore": 0.8907175064086914,
+      "autoTarget": {
+        "x": 1321.5189873417723,
+        "y": 81.45569620253161
+      },
+      "calibration": "16:9-icon-v2"
+    },
+    "quality": {
+      "usable": true,
+      "networkWarning": true,
+      "meaningfulLabels": 13,
+      "reason": null
+    }
+  }
+}

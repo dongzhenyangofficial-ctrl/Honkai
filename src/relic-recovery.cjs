@@ -17,7 +17,8 @@ function contracts(o, f, c) {
   if(guide&&has('侵蚀隧洞'))add('open_cavern',{action:'click',label:'侵蚀隧洞',requiredLabels:['侵蚀隧洞'],intent:'open_cavern'},['guide_index'],'Visible category label.');
   if(guide)for(const [id,x,delta]of [['categories_down',295,488],['categories_up',295,-488],['dungeons_up',815,-488],['dungeons_down',815,488]])
     add(id,{action:'scroll',x:left+x*s,y:450*s,delta,count:8,requiredLabels:['生存索引'],intent:id},['guide_index'],'Scroll only the named pane; no resource use.');
-  if(f.screen==='world')add('open_guide',{action:'key',key:'F4',intent:'open_guide'},['guide','guide_index'],'Recognized world HUD.');
+  if(f.screen==='world')add('open_guide',{action:'key',key:'F4',intent:'open_guide',requireScreen:'world'},['guide','guide_index'],'Recognized world HUD; recheck before toggling the guide.');
+  if(require('./stream-recovery.cjs').eligible(o,c))add('reconnect_stream',{action:'reconnect_stream',intent:'reconnect_stream',unknownSince:c.unknownSince},['loading'],'Unrecognized cloud stream for at least 30 seconds. Only choose when the screenshot is corrupted or frozen; reload this same page once, then reobserve login/game state. Never infer task completion.');
   if(f.screen==='guide') {const t=o.targets.find(t=>t.label==='星际和平指南');add('open_survival',{action:'click',x:t.x+211.5*s,y:t.y+105.5*s,requiredLabels:['星际和平指南'],intent:'open_survival'},['guide_index'],'Guide title visible.');}
   if(['roster','team','other_menu'].includes(f.screen)||has('角色列表')||has('任务'))
     add('close_menu',{action:'key',key:'Escape',intent:'close_menu'},['team','details','world'],'Known navigation menu; close without editing team.');
@@ -25,7 +26,7 @@ function contracts(o, f, c) {
   if(has('取消')&&has('开拓力补充'))add('cancel_refill',{action:'click',label:'取消',requiredLabels:['取消','开拓力补充'],intent:'cancel_refill'},['details'],'Cancel only; never replenish.');
   if(f.screen==='battle'&&o.relicVision?.speed==='off'&&o.relicVision?.auto==='on')add('disable_auto',{action:'click',...o.relicVision.autoTarget,requireAutoOn:true,intent:'disable_auto'},['battle'],'Disable auto before changing speed; executor rechecks both icons.');
   if(f.screen==='battle'&&o.relicVision?.speed==='off'&&o.relicVision?.auto==='off')add('enable_speed',{action:'click',...o.relicVision.speedTarget,requireSpeedOff:true,intent:'enable_speed'},['battle'],'Speed icon recognized OFF; executor rechecks.');
-  if(f.screen==='battle'&&o.relicVision?.speed==='on'&&o.relicVision?.auto==='off')add('enable_auto',{action:'click',...o.relicVision.autoTarget,requireAutoOff:true,intent:'enable_auto'},['battle'],'Auto icon positively recognized OFF; executor rechecks.');
+  if(f.screen==='battle'&&o.relicVision?.auto==='off')add('enable_auto',{action:'click',...o.relicVision.autoTarget,requireAutoOff:true,intent:'enable_auto'},['battle'],'Auto icon positively recognized OFF; executor rechecks. Unknown speed does not prevent restoring auto battle.');
   const login=require('./login-states.cjs').LOGIN_ACTIONS[f.screen];
   if(login&&!['request_sms','submit_code'].includes(login)){
     const spec=require('./workflow.cjs').ACTIONS[login];
@@ -52,7 +53,8 @@ async function recover({adapter,io,c,o,f,persist,issue,reason,agent,directory,bu
     }
     if(!allowed[decision.action]||!allowed[decision.action].expected.includes(decision.expected))throw Error('INVALID_AGENT_ACTION');
     const fresh=await io.observe(adapter);
-    if(signature(fresh)!==signature(o)&&!revalidate?.({fresh,decision,allowed})){c.status='running';c.pending=null;c.recoveryAfter=Date.now()+30000;c.history.push({type:'agent_stale_discarded'});await persist(c);return;}
+    const streamStillEligible=decision.action==='reconnect_stream'&&fresh.epoch===o.epoch&&JSON.stringify(fresh.size)===JSON.stringify(o.size)&&require('./stream-recovery.cjs').eligible(fresh,c);
+    if(signature(fresh)!==signature(o)&&!streamStillEligible&&!revalidate?.({fresh,decision,allowed})){c.status='running';c.pending=null;c.recoveryAfter=Date.now()+30000;c.history.push({type:'agent_stale_discarded'});await persist(c);return;}
     c.pending=null;c.status='running';c.unknownSince=null;c.retryCounts={};
     await issue(allowed[decision.action].command,decision.expected,fresh,'agent');
     if(allowed[decision.action].command.action==='scroll')c.pending=null;

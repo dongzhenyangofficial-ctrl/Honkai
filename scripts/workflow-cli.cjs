@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const sync = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const {matchesStartupFailure}=require('../src/secondary-browser-launch.cjs');
 const root = require('../src/data-root.cjs');
 const directory = path.join(root, 'artifacts', 'host');
 const registry = path.join(directory, 'connection.json');
@@ -15,7 +16,9 @@ async function request(route, body) {
   return result;
 }
 async function start() {
-  try { return await request('/status'); } catch {}
+  let priorStatus;try { priorStatus=await request('/status'); } catch {}
+  if(priorStatus?.shuttingDown)throw Error('HOST_SHUTTING_DOWN: wait for the existing browser to finish closing.');
+  if(priorStatus)return priorStatus;
   await fs.mkdir(directory, { recursive: true });
   try {
     const prior = JSON.parse(await fs.readFile(registry, 'utf8'));
@@ -23,15 +26,21 @@ async function start() {
     if (alive) throw new Error('Host process exists but is not responding; refusing to open another browser.');
   } catch (error) { if (error.message.startsWith('Host process')) throw error; }
   const out = sync.openSync(path.join(directory, 'host.log'), 'a');
+  const startedAt=Date.now(),secondaryLaunchId=process.env.HONKAI_SECONDARY_LAUNCH_ID||null;
   const child = spawn(process.execPath, [path.join(__dirname, 'browser-host.cjs')], {
     cwd: root, detached: true, windowsHide: true, stdio: ['ignore', out, out],
   });
   child.unref(); sync.closeSync(out);
   for (let i = 0; i < 90; i++) {
     await new Promise(resolve => setTimeout(resolve, 1000));
-    try { return await request('/status'); } catch {}
+    try { const status=await request('/status');if(!status.shuttingDown)return status; } catch {}
+    const failure=await fs.readFile(path.join(directory,'startup-failure.json'),'utf8').then(JSON.parse).catch(()=>null);
+    if(matchesStartupFailure(failure,{pid:child.pid,secondaryLaunchId,startedAt})){
+      const error=Error('HOST_START_FAILED:'+failure.errorCode);
+      error.startupFailure=failure;throw error;
+    }
   }
-  throw new Error('HOST_START_TIMEOUT: inspect artifacts/host/host.log; no automatic restart.');
+  throw new Error('HOST_START_TIMEOUT: no matching startup failure record; no automatic restart.');
 }
 async function waitForRun(afterRevision = -1) {
   const deadline = Date.now() + 660000;
@@ -53,7 +62,21 @@ async function waitForRun(afterRevision = -1) {
   if (command === 'start') result = await start();
   else if (command === 'status') result = await request('/status');
   else if (command === 'observe') result = await request('/observe', {});
-  else if (command === 'close') result = await request('/shutdown', {});
+  else if (command === 'close') {
+    const ownerIndex=process.argv.indexOf('--secondary-launch-id');
+    if(ownerIndex>=0&&!process.argv[ownerIndex+1])throw Error('SECONDARY_LAUNCH_ID_REQUIRED');
+    result = await request('/shutdown', ownerIndex>=0?{expectedSecondaryLaunchId:process.argv[ownerIndex+1]}:{});
+    // A queued shutdown is not a finished shutdown. Wait for its controller to
+    // disappear so an immediate next start cannot reuse a dying browser.
+    const deadline=Date.now()+15000;
+    while(true){
+      await new Promise(resolve=>setTimeout(resolve,100));
+      let status;try{status=await request('/status');}catch{break;}
+      if(result.pid && status.pid!==result.pid)break;
+      if(Date.now()>=deadline)throw Error('HOST_CLOSE_TIMEOUT');
+    }
+    result={closed:true};
+  }
   else if (command === 'wait') result = await waitForRun();
   else if (command === 'code') {
     const before = await request('/status');
@@ -69,4 +92,4 @@ async function waitForRun(afterRevision = -1) {
     if (process.argv.includes('--wait')) result = await waitForRun();
   } else throw new Error('Commands: start | run [--phone NUMBER] [--allow-agent] [--wait] | code | phone | wait | status | observe | close');
   console.log(JSON.stringify(result, null, 2));
-})().catch(error => { console.error(error.message); process.exitCode = 1; });
+})().catch(error => { console.error(error.startupFailure?JSON.stringify({error:error.message,startupFailure:error.startupFailure}):error.message); process.exitCode = 1; });

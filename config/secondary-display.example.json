@@ -1,0 +1,7 @@
+{
+  "monitorDevice": "REPLACE_WITH_VERIFIED_VIRTUAL_DISPLAY",
+  "scalePercent": 100,
+  "work": {"x": 1920, "y": 0, "width": 1920, "height": 1080},
+  "initialBounds": {"x": 2100, "y": 100, "width": 800, "height": 600},
+  "finalBounds": {"x": 1944, "y": 24, "width": 1600, "height": 900}
+}

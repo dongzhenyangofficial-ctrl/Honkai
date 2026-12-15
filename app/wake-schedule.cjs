@@ -2,6 +2,8 @@ const {execFile}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const product=require('./product.cjs');
 const quote=value=>"'"+String(value).replace(/'/g,"''")+"'";
+// Start-Process accepts a command-line string, unlike Electron's raw argv API.
+const windowsArg=value=>'"'+String(value).replace(/(\\*)"/g,'$1$1\\"').replace(/(\\+)$/,'$1$1')+'"';
 function plan({root,executable,args,settings,attempt,now=new Date()}){
  const name='StarRailDaily-Wake-'+createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0,16);
  const retry=attempt?.day===product.gameDay(now)&&attempt.pausedDay!==product.gameDay(now)&&attempt.nextAt>+now?new Date(attempt.nextAt).toISOString():null;
@@ -11,7 +13,7 @@ function script(p){
  const header=`$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\n$service=New-Object -ComObject 'Schedule.Service'\n$service.Connect()\n$folder=$service.GetFolder('\\')\n$name=${quote(p.name)}\n`;
  if(!p.enabled)return header+`try { $null=$folder.GetTask($name) } catch { if ($_.Exception.HResult -eq -2147024894) { exit 0 }; throw }\n$folder.DeleteTask($name,0)`;
  // Detach the tray app: a long-lived task with IgnoreNew would suppress later wakes.
- const launch=`$ErrorActionPreference='Stop'; Start-Process -FilePath ${quote(p.executable)} -ArgumentList ${quote(p.args.join(' '))} -WindowStyle Hidden`;
+ const launch=`$ErrorActionPreference='Stop'; Start-Process -FilePath ${quote(p.executable)} -ArgumentList ${quote(p.args.map(windowsArg).join(' '))} -WindowStyle Hidden`;
  const launchArgs='-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand '+Buffer.from(launch,'utf16le').toString('base64');
  return header+`$task=$service.NewTask(0)
 $task.RegistrationInfo.Description='星轨日课：按上海时间唤醒并检查每日安排'

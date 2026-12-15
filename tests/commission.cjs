@@ -22,5 +22,24 @@ const assert=require('node:assert/strict'),{create,tick}=require('../src/commiss
  for(let n=0;n<2;n++){c.pending.at-=5100;await tick({},io,storage);}
  c.pending.at-=5100;await tick({},io,storage);
  assert.equal(c.error,'MENU_TRANSITION_NOT_CONFIRMED');assert.equal(commands.length,3);assert.ok(commands.every(x=>x.action==='key'));
+ // A delayed login popup can arrive while a previous commission claim awaits proof.
+ c={...create(),claimSubmitted:true,claimAttemptAt:Date.now()};commands.length=0;
+ const adapter={};
+ const show=(screen,labels=[])=>{
+  io.observe=async()=>({screens:[{name:screen}],targets:labels.map(label=>({label})),size:{width:1440,height:900},id:screen});
+  return tick(adapter,io,storage);
+ };
+ await show('monthly',['列车补给','剩余：14天','点击领取今日补给']);
+ assert.equal(c.phase,'monthly');
+ await show('unknown',['获得物品','点击空白处关闭']);
+ assert.equal(c.phase,'monthly');
+ assert.equal(c.claimVerified,false);
+ assert.equal(c.rewardEvidence,undefined);
+ assert.deepEqual(commands.map(x=>x.reason),['monthly-claim','monthly-dismiss']);
+ assert.deepEqual(c.history,[]);
+ await show('world');
+ assert.equal(commands.at(-1).intent,'open_phone');
+ await show('unknown',['委托','委托奖励','变更委托','委托正在进行中','已进行：0/30小时']);
+ assert.equal(c.claimVerified,true);
  console.log('PASS offline commission: independent lifecycle, verified reward then exit, duplicate prevention, uncertain claim stops');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -31,6 +31,7 @@ submit.onclick=()=>{window.submitted++;if(code.value==='654321')parent.postMessa
     for (const mode of ['success', 'wrong-then-correct', 'session-only', 'input-timeout', 'manual-login']) {
       const context = await browser.newContext();
       const page = await context.newPage();
+      page.bringToFront=async()=>{throw Error("BACKGROUND_LOGIN_MUST_NOT_ACTIVATE_WINDOW");};
       await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: route.request().url().includes('login-platform') ? login : main }));
       await page.goto('https://fixture.invalid/');
       const runDir = path.join(directory, mode); await fs.mkdir(runDir, { recursive: true });

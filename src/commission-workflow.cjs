@@ -2,6 +2,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=requ
 const dir=path.join(require('./data-root.cjs'),'artifacts/commission');
 const guard=require('./runtime-guard.cjs');
 const popup=require('./reward-popup.cjs');
+const monthly=require('./monthly.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x));
 function unclaimed(o){return o.targets.some(t=>/^已进行[：:]\s*([1-9]\d*)\/30小时$/.test(t.label))&&o.targets.some(t=>t.label==='领取奖励');}
 function create(){return {runId:randomUUID(),task:'commission',status:'running',claimSubmitted:false,claimVerified:false,exiting:false,pending:null,history:[]};}
@@ -14,7 +15,7 @@ function resumeContext(c){
 async function initialize(resume){const c=resumeContext(resume?JSON.parse(await fs.readFile(path.join(dir,'context.json'),'utf8')):create());await save(c);return c;}
 function recognize(o){
  const labels=o.targets.map(t=>t.label),has=s=>labels.includes(s);
- if(['disconnected','login','sms_wait','notice','agreement','compatibility_error'].includes(o.screens?.[0]?.name))return o.screens[0].name;
+ if(['disconnected','login','sms_wait','notice','agreement','compatibility_error','monthly'].includes(o.screens?.[0]?.name))return o.screens[0].name;
  if(labels.some(s=>['获得物品','获得奖励','领取成功'].includes(s)))return 'reward';
  if(has('委托')&&has('变更委托')&&labels.some(s=>s.startsWith('委托奖励')))return 'commission';
  if(has('委托')&&has('好友')&&has('商店'))return 'phone_menu';
@@ -27,6 +28,8 @@ async function tick(adapter,io,storage){
  const o=await io.observe(adapter),screen=recognize(o),labels=o.targets.map(t=>t.label);c.phase=screen;c.screenshot=o.screenshot;
  if(!guard.check(c,o,screen)){await persist(c);return {context:c,observation:o};}
  if(o.quality?.usable===false){c.phase='quality_wait';await persist(c);return {context:c,observation:o};}
+ // A login reward can arrive after the first world frame. Keep it separate from commission receipts.
+ if(await monthly.step(adapter,o,io,screen)){c.phase='monthly';c.waitSince=null;await persist(c);return {context:c,observation:o};}
  if(o.simulation===false&&['commission','reward'].includes(screen)&&!guard.stable(c,[screen,labels.includes('领取奖励')].join('|'))){await persist(c);return {context:c,observation:o};}
  async function act(command){c.pending={screen,at:Date.now(),command};c.history.push({type:'issued',screen,command,screenshot:o.screenshot});await persist(c);const receipt=await io.handle(adapter,{...command,observationId:o.id,reason:'commission:'+screen});if(command.label==='领取奖励'){c.claimReceipt=receipt||null;c.claimState='awaiting_confirmation';await persist(c);}}
  if(c.claimSubmitted&&!c.claimVerified&&screen==='commission'&&!labels.includes('领取奖励')&&labels.some(s=>s.includes('委托正在进行中'))&&labels.includes('已进行：0/30小时')){c.claimVerified=true;c.claimState='confirmed';c.rewardEvidence=o.screenshot;c.exiting=true;c.pending=null;}

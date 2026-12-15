@@ -5,8 +5,12 @@ const wake=require('../app/wake-schedule.cjs'),product=require('../app/product.c
  power.start();power.start();assert.deepEqual(powerCalls,['prevent-display-sleep']);assert.equal(power.active(),true);power.stop();power.stop();assert.equal(power.active(),false);assert.equal(held.size,0);
  assert.match(wake.errorText({killed:true,message:'encoded private command'}),/超时/);
  assert.equal(wake.errorText({code:'ENOENT',message:'encoded private command'}),'Windows 任务注册失败：ENOENT');
- const now=new Date('2026-10-06T01:00:00Z'),input={root:"C:\\用户\\O'Brien",executable:'C:\\Program Files\\App.exe',args:['"--app-home=C:\\用户\\O\'Brien"','--tray','--scheduled-wake'],settings:{...product.defaults,enabled:true,time:'09:05'},attempt:{day:product.gameDay(now),nextAt:+now+3600000},now};
+ const now=new Date('2026-10-06T01:00:00Z'),input={root:"C:\\用户\\O'Brien",executable:'C:\\Program Files\\App.exe',args:['--app-home=C:\\用户\\O\'Brien','--tray','--scheduled-wake'],settings:{...product.defaults,enabled:true,time:'09:05'},attempt:{day:product.gameDay(now),nextAt:+now+3600000},now};
  const p=wake.plan(input),source=wake.script(p);assert.match(source,/WakeToRun=\$true/);assert.match(source,/StartWhenAvailable=\$true/);assert.match(source,/09:05:00\+08:00/);assert.match(source,/2026-10-06T02:00:00.000Z/);const encoded=source.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1];const launch=Buffer.from(encoded,'base64').toString('utf16le');assert.match(launch,/O''Brien/);assert.match(launch,/Start-Process/);assert.match(launch,/-WindowStyle Hidden/);assert.match(source,/LogonType=3/);assert.match(source,/RunLevel=0/);
+ const spaceArgs=['C:\\Program Files\\星轨\\','--app-home=C:\\用户 目录\\data','--tray'];
+ const spaceSource=wake.script(wake.plan({...input,args:spaceArgs}));
+ const spaceLaunch=Buffer.from(spaceSource.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1],'base64').toString('utf16le');
+ assert(spaceLaunch.includes('"C:\\Program Files\\星轨\\\\" "--app-home=C:\\用户 目录\\data" "--tray"'),'wake serializes raw args and escapes trailing backslash');
  assert.equal(wake.plan({...input,attempt:{...input.attempt,pausedDay:product.gameDay(now)}}).retry,null);
  assert.equal(wake.plan({...input,attempt:{...input.attempt,day:'2026-10-05'}}).retry,null);
  assert.match(wake.script({...p,enabled:false}),/DeleteTask/);

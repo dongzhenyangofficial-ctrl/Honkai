@@ -36,6 +36,7 @@ cookies*.json
 /appcompat-backup-*.json
 /failure-processes-*.json
 /docs/Jev研究心得.md
+/config/secondary-display.json
 
 # Build products stay local; the app icon is a required source asset.
 /build/*

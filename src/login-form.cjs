@@ -9,7 +9,6 @@ async function enter(field,value){
  if(await field.inputValue()!==value)throw Error('LOGIN_FIELD_VALUE_NOT_CONFIRMED');
 }
 async function preparePhone(page,frame,phone){
- await page.bringToFront();
  // The SMS form is already visible; clicking its selected tab can reset form state.
  const field=frame.getByPlaceholder('手机号',{exact:true});
  await field.waitFor({state:'visible'});await enter(field,phone);

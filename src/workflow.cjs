@@ -16,6 +16,9 @@ const ACTIONS = {
   ack_result: { target: '确认结算', from: ['result'], expected: ['world', 'stamina_menu'], simulationOnly: true },
   return_world: { target: '返回角色场景', from: ['stamina_menu'], expected: ['world'], simulationOnly: true },
 };
+const CLOUD_TRANSITION_ACTIONS = new Set([
+  'enter_cloud', 'accept_agreement', 'enter_world', 'dismiss_notice', 'switch_compatibility', 'exit_disconnected',
+]);
 
 function newContext(goal = 'enter_scene', options = {}) {
   if (!['enter_scene', 'drain_stamina'].includes(goal)) throw new Error('UNKNOWN_GOAL');
@@ -79,6 +82,11 @@ function reconcile(ctx, observation, screen, stableWorld) {
   if (ctx.pending && ACTIONS[ctx.pending.action].expected.includes(screen)) {
     ctx.recent.push({ type: 'verified', action: ctx.pending.action, id: ctx.pending.id, screen });
     if (ctx.pending.action === 'start_battle') ctx.activeBattleId = facts.battleId || ctx.activeBattleId;
+    ctx.pending = null;
+  } else if (ctx.pending && CLOUD_TRANSITION_ACTIONS.has(ctx.pending.action) &&
+    ['compatibility_error', 'disconnected'].includes(screen)) {
+    ctx.recent.push({ type: 'transition_failed', action: ctx.pending.action, id: ctx.pending.id,
+      screen, observationId: observation.id, reason: 'recognized_cloud_failure' });
     ctx.pending = null;
   }
   if (ctx.phase === 'ensure_scene' && screen === 'world' && stableWorld) {

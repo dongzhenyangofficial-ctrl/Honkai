@@ -25,10 +25,10 @@ if(require.main===module)(async()=>{
   await f.handlers.settings(null,{...s,enabled:true,autoLaunch:true});
   assert.equal(f.launches.length,1,'enabling an overdue schedule starts the real daily entry point');
   assert.equal(path.basename(f.launches[0].args[0]),'daily-cli.cjs');
-  assert.equal(f.launches[0].options.env.RELIC_RUNS,'3');assert.equal(f.launches[0].options.env.RELIC_DUNGEON,'观火之径');
+  assert.equal(f.launches[0].options.env.HONKAI_BACKGROUND,'1');assert.equal(f.launches[0].options.env.RELIC_RUNS,'3');assert.equal(f.launches[0].options.env.RELIC_DUNGEON,'观火之径');
   assert.equal(f.launches[0].options.env.HONKAI_SETTINGS_FILE,path.join(home,'settings.json'));
   assert.equal(f.launches[0].options.env.HONKAI_HOME,path.join(home,'engine'));assert.equal(f.launches[0].options.env.HONKAI_DEV,'1');
-  assert.deepEqual(f.loginItems[0],{openAtLogin:true,path:'C:\\Program Files\\Electron\\electron.exe',name:'local.startrail.daily.dev',args:[`"${path.resolve('.')}"`,'--dev',`"--app-home=${home}"`,'--tray']});
+  assert.deepEqual(f.loginItems[0],{openAtLogin:true,path:'C:\\Program Files\\Electron\\electron.exe',name:'local.startrail.daily.dev',args:[path.resolve('.'),'--dev',`--app-home=${home}`,'--tray']});
   await f.run('schedule()');assert.equal(f.launches.length,1,'running tasks are not duplicated');
   f=await fixture(home,{tray:true});assert.equal(f.window.options.show,false,'Windows login opens hidden');
   assert.equal((await f.handlers.snapshot()).settings.autoLaunch,true);assert.equal(f.loginItems.length,0,'opening does not rewrite OS preferences');
@@ -42,7 +42,7 @@ if(require.main===module)(async()=>{
   await preview.run('schedule()');assert.equal(preview.launches.length,0);assert.equal(preview.loginItems.length,0);
   await assert.rejects(preview.handlers.start(),/预览模式/);
   const installed=await fixture(path.join(home,'installed'),{packaged:true});await installed.handlers.settings(null,{...s,autoLaunch:true});
-  assert.equal(installed.loginItems[0].name,undefined);assert.deepEqual(installed.loginItems[0].args,[`"--app-home=${path.join(home,'installed')}"`,'--tray']);
+  assert.equal(installed.loginItems[0].name,undefined);assert.deepEqual(installed.loginItems[0].args,[`--app-home=${path.join(home,'installed')}`,'--tray']);
   await installed.handlers.settings(null,s);assert.equal(installed.loginItems[1].openAtLogin,false);
   const guarded=await fixture(path.join(home,'guarded'));await guarded.run('settings={...settings,enabled:true,time:"04:00"};attempt={day:product.gameDay(),nextAt:Date.now()+3600000}');
   await guarded.run('schedule()');assert.equal(guarded.launches.length,0,'retry delay is respected');

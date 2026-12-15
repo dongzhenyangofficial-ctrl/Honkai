@@ -5,7 +5,7 @@ function resetAt(now=new Date()){return new Date(gameDay(now)+'T04:00:00+08:00')
 function scheduledAt(s,now=new Date()){const [h,m]=s.time.split(':').map(Number);return new Date(gameDay(now)+'T04:00:00+08:00').getTime()+((h*60+m-240+1440)%1440)*60000;}
 function nextAt(s,record,attempt,now=new Date()){
  if(!s.enabled)return null;
- const terminal=['completed','partial'].includes(record?.status),paused=attempt?.pausedDay===gameDay(now);
+ const terminal=['completed','partial','blocked'].includes(record?.status),paused=attempt?.pausedDay===gameDay(now);
  if(terminal||paused)return scheduledAt(s,new Date(resetAt(now)));
  return Math.max(+now,scheduledAt(s,now),attempt?.day===gameDay(now)?attempt.nextAt||0:0);
 }
@@ -13,7 +13,7 @@ function minutes(now=new Date()){const p=new Intl.DateTimeFormat('en-GB',{timeZo
 const defaults={schema:2,dungeon:'魔占之径',time:'09:00',enabled:false,runs:0,autoLaunch:false,rememberPhone:false,phone:''};
 function settings(value){if(typeof value.enabled!=='boolean'||typeof value.autoLaunch!=='boolean'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)||!Number.isInteger(value.runs)||value.runs<0||value.runs>60)throw Error('设置无效');const dungeon=value.dungeon??defaults.dungeon;if(!/^[\u4e00-\u9fff]{1,16}之径$/.test(dungeon))throw Error('请输入完整副本名，例如魔占之径');const rememberPhone=value.rememberPhone===true;const phone=rememberPhone?String(value.phone||'').trim():'';if(rememberPhone&&!/^1\d{10}$/.test(phone))throw Error('保存手机号前请输入正确的11位手机号码');return {...defaults,rememberPhone,phone,dungeon,time:value.time,enabled:value.enabled,runs:value.runs,autoLaunch:value.autoLaunch};}
 function due(s,record,attempt,now=new Date()){
- if(!s.enabled||['completed','partial'].includes(record?.status)||attempt?.pausedDay===gameDay(now))return false;
+ if(!s.enabled||['completed','partial','blocked'].includes(record?.status)||attempt?.pausedDay===gameDay(now))return false;
  return +now>=scheduledAt(s,now)&&(!attempt||attempt.day!==gameDay(now)||+now>=(attempt.nextAt||0));
 }
 async function read(file,fallback){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return fallback;throw e;}}

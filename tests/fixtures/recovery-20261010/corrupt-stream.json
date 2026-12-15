@@ -1,0 +1,147 @@
+{
+  "source": "2026-10-10 failed run, anonymized replay fixture",
+  "observation": {
+    "screens": [],
+    "targets": [
+      {
+        "label": "B6ms",
+        "x": 1417,
+        "y": 78,
+        "source": "ocr"
+      },
+      {
+        "label": "开之尾号",
+        "x": 721,
+        "y": 138.5,
+        "source": "ocr"
+      },
+      {
+        "label": "状",
+        "x": 1336,
+        "y": 220.5,
+        "source": "ocr"
+      },
+      {
+        "label": "姿居勿其复象",
+        "x": 99.5,
+        "y": 268.25,
+        "source": "ocr"
+      },
+      {
+        "label": "向金、现况",
+        "x": 116.5,
+        "y": 297.75,
+        "source": "ocr"
+      },
+      {
+        "label": "V谊耻往壬星城-千星城中心城区",
+        "x": 180.5,
+        "y": 325,
+        "source": "ocr"
+      },
+      {
+        "label": "真",
+        "x": 1312,
+        "y": 361,
+        "source": "ocr"
+      },
+      {
+        "label": "差分宇宁",
+        "x": 965.5,
+        "y": 508,
+        "source": "ocr"
+      },
+      {
+        "label": "妨害",
+        "x": 1322.5,
+        "y": 733,
+        "source": "ocr"
+      }
+    ],
+    "id": "fixture-corrupt-stream:72",
+    "seq": 72,
+    "epoch": "fixture-corrupt-stream",
+    "capturedAt": 1791601596161,
+    "observedAt": 1791601597738,
+    "signature": "16a5690bee2cd496cae180d33a9b9b008050384c88509d0899992b022cd1aadc",
+    "screenshot": "recorded-frame.png",
+    "size": {
+      "width": 1440,
+      "height": 900
+    },
+    "viewportStable": true,
+    "simulation": false,
+    "timing": {
+      "domMs": 8,
+      "screenshotMs": 346,
+      "normalizeAndOcrMs": 1227,
+      "videoMetricsMs": 1,
+      "adapterMs": 1586,
+      "iconsMs": 34,
+      "observationMs": 1623
+    },
+    "videoMetrics": {
+      "available": true,
+      "streams": [
+        {
+          "packetsLost": 2414,
+          "packetsReceived": 20233,
+          "framesDecoded": 5087,
+          "framesDropped": 0,
+          "totalDecodeTime": 3.701624,
+          "jitter": 0.005,
+          "freezeCount": 18,
+          "frameWidth": 1920,
+          "frameHeight": 1080
+        }
+      ],
+      "videos": []
+    },
+    "relicVision": {
+      "activityGifts": [
+        {
+          "value": 100,
+          "claimable": false
+        },
+        {
+          "value": 200,
+          "claimable": false
+        },
+        {
+          "value": 300,
+          "claimable": false
+        },
+        {
+          "value": 400,
+          "claimable": false
+        },
+        {
+          "value": 500,
+          "claimable": false
+        }
+      ],
+      "speed": "unknown",
+      "speedTarget": {
+        "x": 1245.1898734177216,
+        "y": 81.45569620253161
+      },
+      "speedGoldPixels": 2,
+      "speedTemplateScore": -0.08870619535446167,
+      "speedOnTemplateScore": -0.09350664913654327,
+      "auto": "unknown",
+      "goldPixels": 0,
+      "offTemplateScore": 0.31573182344436646,
+      "autoTarget": {
+        "x": 1321.5189873417723,
+        "y": 81.45569620253161
+      },
+      "calibration": "16:9-icon-v2"
+    },
+    "quality": {
+      "usable": true,
+      "networkWarning": false,
+      "meaningfulLabels": 9,
+      "reason": null
+    }
+  }
+}

@@ -41,24 +41,26 @@ class BrowserAdapter {
       const start = await visible(page.getByText('开始游戏', { exact: true }));
       const notice = await visible(page.getByText('我知道了', { exact: true }));
       const overlay = await visible(page.locator('.van-overlay'));
+      const agreement = await page.evaluate(require('./cloud-agreement.cjs').inspect);
       const body = await page.locator('body').innerText();
       const player = await page.locator('canvas,video').evaluateAll(elements => elements.some(e => {
         const box = e.getBoundingClientRect(); return box.width > 300 && box.height > 200;
       }));
-      const dom = { login, enter, start, notice, overlay, player, smsSent: this.smsSent,
+      const dom = { login, enter, start, notice, overlay, player, agreement, smsSent: this.smsSent,
         phoneAvailable: !!this.phone && !this.smsRequested, codeAvailable: !!this.code, codeRejected,
         loading: /游戏启动中|正在检测网络环境|等待时间较长/.test(body), queue: /排队中|前方还有|预计等待/.test(body) };
       const screenshot = path.join(this.directory, 'latest.png');
       const capturedAt=Date.now();
       timing.domMs=capturedAt-startedAt;
-      const items = await require('./capture.cjs').capture(page, screenshot, this.ocr, {size, recognize: player,timing});
+      const items = await require('./capture.cjs').capture(page, screenshot, this.ocr, {size, recognize: !agreement && (player || overlay),timing});
       const capturedSize=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
       const viewportStable=size.width===capturedSize.width&&size.height===capturedSize.height;
       const classified = require('./screen.cjs').classify({ dom, items, size });
       const signature = createHash('sha256').update(JSON.stringify({ size, screens: classified.screens,
         text: classified.targets.map(t => t.label).filter(t => !/ms$|^\d+$|CNPROD/i.test(t)) })).digest('hex');
       const observation = { ...classified, id: `${this.epoch}:${++this.seq}`, seq: this.seq,
-        epoch: this.epoch, capturedAt,observedAt: Date.now(), signature, screenshot, size, viewportStable, simulation: false,timing };
+        epoch: this.epoch, capturedAt,observedAt: Date.now(), signature, screenshot, size, viewportStable, simulation: false,timing, browserMode:this.browserMode,
+        domEvidence: {login, enter, start, notice, overlay, player, agreement: !!agreement, loading: dom.loading, queue: dom.queue} };
       const metricsAt=Date.now();
       observation.videoMetrics=await page.evaluate(async()=>{
         const metrics=window.__honkaiVideoMetrics?await Promise.race([window.__honkaiVideoMetrics(),new Promise(r=>setTimeout(()=>r({available:false,reason:'timeout'}),1000))]):{available:false};
@@ -100,9 +102,19 @@ class BrowserAdapter {
       if (!this.code) throw new Error('CODE_MISSING');
       const frame = this.loginFrame(), code = this.code;
       this.code = null;
-      await this.page.bringToFront();
       await require('./login-form.cjs').enter(frame.getByPlaceholder('验证码', { exact: true }),code);
       await frame.getByText('登录', { exact: true }).click({ timeout: 5000 });
+    } else if (target.source === 'agreement_dom') {
+      const current = await require('./cloud-agreement.cjs').target(this.page);
+      if (command.action !== 'accept_agreement' || !current || current.evidence.label !== target.label) return {status: 'stale'};
+      try { await current.locator.click({timeout: 1500}); }
+      catch (error) {
+        if (error.name !== 'TimeoutError' || this.page.isClosed()) throw error;
+        this.ledger.set(command.id, 'uncertain');
+        await fs.appendFile(path.join(this.directory, 'executor.jsonl'), JSON.stringify({id: command.id,
+          action: command.action, status: 'uncertain', reason: 'AGREEMENT_CHANGED_REOBSERVE', at: Date.now()}) + '\n');
+        return {status: 'uncertain', reason: 'AGREEMENT_CHANGED_REOBSERVE'};
+      }
     } else if (target.source === 'dom') {
       try {
         await this.page.getByText(target.label, { exact: true }).filter({ visible: true }).first().click({ timeout: 1500 });
