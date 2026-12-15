@@ -4,7 +4,7 @@ const timing=require('../src/daily-timing.cjs'),{dateKey}=require('../src/daily-
 (async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'daily-cli-offline-'));
  try{
-  const day=dateKey(),dir=path.join(root,'artifacts/daily'),file=path.join(dir,day+'.json');await fs.mkdir(path.join(root,'artifacts/host'),{recursive:true});await fs.writeFile(path.join(root,'artifacts/host/connection.json'),JSON.stringify({port:1,token:'fixture'}));
+  const day=dateKey(),dir=path.join(root,'artifacts/daily'),file=path.join(dir,day+'.json');await fs.mkdir(path.join(root,'artifacts/host'),{recursive:true});await fs.writeFile(path.join(root,'artifacts/host/visible-connection.json'),JSON.stringify({port:1,token:'fixture'}));
   let fail=true,staminaRuns=0,spawned=0,closed=0,cloudExited=0,cleanupVerified=true,entryError=null,startupError=null;const messages=[],attemptIds=[];
   async function cli(extra={}){
    const proc={env:{RELIC_RUNS:'2',RELIC_DUNGEON:'观火之径',...extra},argv:[],pid:43210,execPath:'fixture-node'};

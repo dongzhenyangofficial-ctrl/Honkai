@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, '..');
 (async () => {
   const context = await chromium.launchPersistentContext(path.join(root, '.browser-profile'), {
     channel: process.env.BROWSER_CHANNEL || 'chrome',
-    headless: process.env.HEADLESS === '1',
+    headless: false,
     viewport: { width: 1440, height: 900 },
   });
   try {
@@ -17,7 +17,6 @@ const root = path.resolve(__dirname, '..');
     await fs.mkdir(path.join(root, 'artifacts'), { recursive: true });
     await page.screenshot({ path: path.join(root, 'artifacts', 'login.png') });
     console.log(JSON.stringify({ status: 'login_required', url: page.url(), screenshot: 'artifacts/login.png' }));
-    if (process.env.HEADLESS === '1') await context.close();
     // Headed mode stays open for the user to log in. Close Chrome to finish.
   } catch (error) {
     console.error(error.message);

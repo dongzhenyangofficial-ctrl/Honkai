@@ -7,8 +7,9 @@ const { BrowserAdapter } = require('../src/browser-adapter.cjs');
 const { CodexAgent } = require('../src/codex-agent.cjs');
 const root = require('../src/data-root.cjs');
 const directory = path.join(root, 'artifacts', 'host');
-const registry = path.join(directory, 'connection.json');
+const registry = path.join(directory, 'visible-connection.json');
 const startupFailurePath=path.join(directory,'startup-failure.json');
+const launchId=process.env.HONKAI_WINDOW_LAUNCH_ID || crypto.randomUUID();
 const startupStartedAt=new Date().toISOString();
 let browser, adapter, server, active = null, last = null, shuttingDown = false;
 const taskQueue=new (require('../src/task-queue.cjs').TaskQueue)();
@@ -61,25 +62,17 @@ async function run(options) {
     if (alive) throw new Error('EXISTING_HOST_PROCESS:' + pid);
     await fs.unlink(lock); await fs.writeFile(lock, String(process.pid), { flag: 'wx' });
   }
-  const secondaryLaunch=require('../src/secondary-browser-launch.cjs');
-  const secondaryPlan=process.env.HONKAI_SECONDARY_PLAN
-    ?await secondaryLaunch.prepare(process.env.HONKAI_SECONDARY_PLAN,process.env.HONKAI_SECONDARY_LAUNCH_ID,path.join(root,'.browser-workflow')):null;
-  if(process.env.HONKAI_SECONDARY_BOUNDS&&!secondaryPlan)throw Error('SECONDARY_PLAN_REQUIRED');
-  const launchOptions=require('../src/browser-options.cjs')(secondaryPlan
-    ?{...process.env,BROWSER_CHANNEL:'chrome',HONKAI_BACKGROUND:'0',HONKAI_SECONDARY_BOUNDS:JSON.stringify(secondaryPlan.initialBounds)}:process.env);
+  const launchOptions=require('../src/browser-options.cjs')(process.env);
   browser = await chromium.launchPersistentContext(path.join(root, '.browser-workflow'),launchOptions);
   browser.on('close', shutdown);
-  if(secondaryPlan){
-    if(browser.pages().length!==1||browser.pages()[0].url()!=='about:blank')throw Error('SECONDARY_INITIAL_PAGE_NOT_BLANK');
-    await secondaryLaunch.verifyInitialAndResize(secondaryPlan);
-  }
   await browser.addInitScript(require('../src/video-metrics.cjs').install);
   const page = browser.pages().find(p => p.url().startsWith('https://sr.mihoyo.com/cloud')) || browser.pages()[0] || await browser.newPage();
   page.setDefaultTimeout(15000);
   if (!page.url().startsWith('https://sr.mihoyo.com/cloud')) await page.goto('https://sr.mihoyo.com/cloud/', { waitUntil: 'domcontentloaded', timeout: 60000 });
   adapter = new BrowserAdapter(page, directory);
+  adapter.launchId=launchId;
   adapter.browserMode=launchOptions.headless?'headless':'headed';
-   adapter.queueDailyTimeout=cleanup=>taskQueue.run(cleanup);
+  adapter.queueDailyTimeout=cleanup=>taskQueue.run(cleanup);
   server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401); res.end('{}'); return; }
@@ -87,7 +80,7 @@ async function run(options) {
       let result;
       if (shuttingDown && req.url !== '/status') throw Error('HOST_SHUTTING_DOWN');
       if (req.url === '/status' && req.method === 'GET') result = { pid: process.pid, shuttingDown, active, last, epoch: adapter.epoch, browserLaunches: 1, browserMode:adapter.browserMode,
-        ...(process.env.HONKAI_SECONDARY_LAUNCH_ID?{secondaryLaunchId:process.env.HONKAI_SECONDARY_LAUNCH_ID}:{}),url:adapter.page.url() };
+        launchId,url:adapter.page.url() };
       else if (req.url === '/observe' && req.method === 'POST') {
         if (active) throw new Error('WORKFLOW_ALREADY_RUNNING');
         result = await adapter.observe();
@@ -116,9 +109,9 @@ async function run(options) {
       } else if (req.url === '/shutdown' && req.method === 'POST') {
         let body='';for await(const chunk of req){body+=chunk;if(body.length>1000)throw Error('REQUEST_TOO_LARGE');}
         const shutdownInput=JSON.parse(body||'{}');
-        if(Object.hasOwn(shutdownInput,'expectedSecondaryLaunchId')&&
-          shutdownInput.expectedSecondaryLaunchId!==process.env.HONKAI_SECONDARY_LAUNCH_ID)
-          throw Error('SECONDARY_SHUTDOWN_OWNER_MISMATCH');
+        if(Object.hasOwn(shutdownInput,'expectedLaunchId')&&
+          shutdownInput.expectedLaunchId!==launchId)
+          throw Error('GAME_SHUTDOWN_OWNER_MISMATCH');
         res.end(JSON.stringify({ closing: true, pid: process.pid })); setImmediate(shutdown); return;
       } else { res.writeHead(404); res.end('{}'); return; }
       res.end(JSON.stringify(result));
@@ -130,9 +123,8 @@ async function run(options) {
 })().catch(async error => {
   if(!error.code && /browserType\.launchPersistentContext: Target page, context or browser has been closed/.test(error.message))
     error.code='BROWSER_PROCESS_EXITED_BEFORE_READY';
-  const {startupFailureRecord,safeFailureCode}=require('../src/secondary-browser-launch.cjs');
-  const failure=startupFailureRecord(error,{pid:process.pid,secondaryLaunchId:process.env.HONKAI_SECONDARY_LAUNCH_ID||null,
-    startedAt:startupStartedAt,evidencePath:error.evidencePath||process.env.HONKAI_SECONDARY_PLAN||null});
+  const {startupFailureRecord,safeFailureCode}=require('../src/browser-startup.cjs');
+  const failure=startupFailureRecord(error,{pid:process.pid,launchId,startedAt:startupStartedAt});
   // Save the same-launch, noncredential failure before closing our browser:
   // the browser close handler may terminate this host during cleanup.
   await atomic(startupFailurePath,failure).catch(writeError=>console.error('HOST_START_FAILURE_RECORD_WRITE_FAILED:'+safeFailureCode(writeError)));

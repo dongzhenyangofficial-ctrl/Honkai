@@ -27,6 +27,7 @@ venv/
 settings.json
 schedule.json
 connection.json
+visible-connection.json
 storage-state*.json
 cookies*.json
 /startup-monitor/

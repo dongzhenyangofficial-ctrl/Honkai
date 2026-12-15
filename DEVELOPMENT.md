@@ -1,93 +1,25 @@
 # 日常开发与真实测试
 
-可见 Chrome 的窗口安排遵循 [AGENTS.md 的副屏运行要求](AGENTS.md#浏览器窗口与副屏运行)：非星轨日课活动使用虚拟副屏，游戏专用窗口从创建起就在副屏，保留主屏多标签页工作窗口，不允许先在主屏出现再移动。下文“复用 browser host”仅指已核对的游戏执行器，不授权接管用户工作窗口；星轨日课继续沿用独立运行安排，已有无窗口日课模式无需为此创建虚拟屏或打开可见窗口。副屏启动不代表后台输入或鼠标隔离已经实现。
+## 普通可见窗口
 
-## 非日课活动的虚拟副屏
+日课、恢复、定时补跑、探索和手动命令均在普通桌面打开独立可见的 Chrome。浏览器使用系统窗口位置和实际视口，不读取显示器校准文件。旧的 `HONKAI_BACKGROUND`、`HEADLESS` 和 `HONKAI_SECONDARY_*` 设置不会改变此分支的启动方式。应用托盘和命令行辅助进程的显示方式保持不变。
 
-找宝箱、收集物、场景解谜、主支线、小游戏及活动剧情等活动，先按 [虚拟副屏使用说明](docs/virtual-secondary-display.md) 检查或准备虚拟屏，再复用已核对的独立游戏 host，或按下节创建新窗口。当前使用本机已有 Parsec VDD 的本地保活方式，不依赖远程 Parsec 会话，也没有设置开机自启动。
-
-2026-10-13 已现场确认实体内屏完全不亮，主屏工作窗口位置和状态未变，虚拟屏截图和 1920×1080 云视频正常；只进入云标题画面，用户随后要求停止，移动、左右转向、回看及停止尚未验收。已通过云菜单退出计时。该记录不能代替下次执行前的控制验收，也不代表重启、休眠或长期稳定性通过。
-
-2026-10-14 后续已完成虚拟屏新建空白窗口布局和有限移动、左右转向、回看与停止验收，证据见 `artifacts/exploration-20261014-session8/layout-accepted.json` 及各批次记录。此前 10-13 的未验收原因保留为历史。新窗口启动仍必须查询实时布局、进程与缩放，不能把保存配置或历史通过当作本轮验收。
-
-探索执行与记录入口见 [探索闭环](docs/exploration-session.md)：`scripts/exploration-session.cjs` 复用已确认的副屏 host，维护动作后帧审阅、路线与单点预算；`scripts/exploration-ledger-sync.cjs` 从带证据的事件更新各图账本与展示。普通箱实测以实际领取反馈验收，不以接口成功或离线测试代替。
-
-## 可见云游戏的副屏启动
-
-入口为 [`scripts/open-cloud-secondary.cjs`](scripts/open-cloud-secondary.cjs)，由 Codex 自行执行，无需用户手动建窗或拖动。它使用项目根目录的 `.browser-workflow` 专用配置创建新的 Chrome 进程，打开 `https://sr.mihoyo.com/cloud/`，不执行登录或“开始游戏”。这是项目 browser host 控制链，与用户工作 Chrome 的 CUA 扩展标签页不同；两者的登录状态和游戏控制验收不能互相套用。
-
-### 预检与打开
-
-以下 PowerShell 命令均在项目根目录执行。先固定后续 `workflow-cli` 命令的数据目录，避免读到开发版 `.dev-data` 或其他 host：
+开发版沿用 `.dev-data/engine` 下的登录资料。手动 CLI 默认使用仓库根目录，也可设置 `HONKAI_HOME`。以下命令在仓库根目录执行，启动只打开云游戏页面，不主动进入计时会话。
 
 ```powershell
-# 在仓库根目录执行
-$env:HONKAI_HOME = (Get-Location).Path
+node scripts/workflow-cli.cjs start
 node scripts/workflow-cli.cjs status
 ```
 
-`status` 只读取当前 host，不会创建浏览器。若已有 host，核对其 `secondaryLaunchId`、对应 `artifacts/secondary-window/<id>.json` 中的窗口 ID 与当前窗口布局，再观察页面、确认账号和操作方；只有同一已确认的副屏专用会话才可继续使用。不要仅凭页面标题、URL 或“当前活动 Chrome”认领窗口。状态中的 `active` 非空时，不启动第二个操作方。若没有可达 host，继续以下预检；即使状态请求失败，启动器仍会拒绝已占用的游戏配置。
+确认 `browserMode` 为 `headed`，核对窗口、页面及账号。当前分支使用 `artifacts/host/visible-connection.json` 识别控制器，与其他分支共享同一数据目录下的进程锁。若原有控制器占用该目录，在原会话中通过云菜单退出计时并正常关闭，之后重新启动。不要删除锁或强制关闭所有浏览器。
 
-```powershell
-node scripts/open-cloud-secondary.cjs --plan
-node scripts/open-cloud-secondary.cjs --launch
-```
-
-无参数等同于 `--plan`，只枚举窗口、显示器和游戏进程并显示计划；它也会因既有 host 或游戏配置已占用而拒绝。确认计划符合当前虚拟副屏后再执行 `--launch`。多个副屏可用 `--monitor` 明确选择本轮已核验的虚拟显示设备，但所选设备必须已有匹配校准；该参数不会自动校准新显示器，也不保证选中的设备是虚拟屏。
-
-启动器在独立进程的启动参数中设置初始位置和尺寸。Chrome 返回后先要求唯一页面为 `about:blank`，确认唯一新窗口属于本次游戏配置、完全位于副屏，且原有 Chrome 窗口身份、矩形和最小化/最大化状态未变。随后仅在副屏内放大该窗口，再导航云游戏官网。不会将初始位于主屏的窗口移到副屏来补救失败，也不会恢复一个位置未知的最大化窗口。
-
-普通 `node scripts/workflow-cli.cjs start`、`run`、`npm run game` 等入口没有独立的副屏创建保证，不能用于绕过上述预检或启动失败。需要进入游戏时，先完成副屏启动和会话核验，再使用同一个已确认 host；不要另起浏览器接管该会话。
-
-### 打开后的核验与收尾
-
-成功输出应为 `status: secondary-homepage-ready`，并带有 `hostPid`、`initialLayout`、`layout` 和 `evidencePath`。JSON 保存启动前、空白窗口阶段及首页阶段的显示器和窗口快照。需要重新读取窗口几何时，可使用只读命令：
-
-```powershell
-powershell -NoProfile -File scripts/secondary-window-native.ps1 -Action snapshot
-node scripts/workflow-cli.cjs status
-node scripts/workflow-cli.cjs observe
-```
-
-将当前窗口 ID、进程、矩形和显示器与本次证据对应，再查看新页面截图。`observe` 只在没有运行中的 workflow 时使用，输出截图路径、页面识别和视频信息；首页 URL 本身不能证明已登录、已进入游戏或已停止计时。窗口 JSON 不含用户工作标签清单，需用原 Chrome 的只读标签清单补充前后核验，不能声称窗口矩形检查也覆盖了标签内容。
-
-进入计时前重新核对账号、视口和唯一操作方；进入世界后，以短动作核验移动、左右转向及停止。项目独立配置可能需要重新登录。本入口的打开成功不能代替该控制链的镜头、画质或后台运行验收。
-
-结束游戏时，先通过云游戏菜单退出计时并用新画面确认回首页、记录剩余时长。确认无计时会话且窗口仍属本次启动后，如需关闭浏览器，使用从已核对状态或证据中取得的启动 ID：
-
-```powershell
-node scripts/workflow-cli.cjs close --secondary-launch-id '<本次 secondaryLaunchId>'
-```
-
-关闭请求在目标 host 内再次校验启动 ID，不匹配则拒绝。此命令只关闭 browser host，不代替云游戏菜单退出；不得在未确认计时状态时直接执行，也不结束其他 Chrome 进程。
-
-### 校准、失败处理与验收范围
-
-校准文件 `config/secondary-display.json` 仅在本机保存，Git 会忽略该文件。首次使用须按[示例格式](config/secondary-display.example.json)填写现场核验的参数，不能直接套用示例值。缺少配置时副屏启动会被拒绝。文件包含本机副屏设备、工作区、缩放、初始窗口位置和最终尺寸。初始位置与尺寸是 Chrome 启动用的 DIP 坐标，窗口快照及最终调整使用 Win32 物理像素，不能直接混用。配置已在 2026-10-14 更新为虚拟屏，具体值和校准证据从文件读取；环境改变后重新采集，不能沿用历史显示器编号。窗口尺寸不是云视频清晰度。`calibratedChromeVersion` 是校准时版本记录，当前代码未以它阻止 Chrome 版本变化。
-
-| 拒绝或失败 | 后续处理 |
-| --- | --- |
-| `SECONDARY_PROFILE_ALREADY_RUNNING` / `EXISTING_BROWSER_HOST_REFUSED` | 检查已有 host 与窗口，符合规则才复用；启动器自身不会自动复用。不要删除配置锁、重复新建窗口或关闭全部 Chrome。 |
-| `DISPLAY_LAYOUT_NEEDS_CALIBRATION` / `DISPLAY_LAYOUT_CHANGED` | 重新读取显示器布局和缩放，完成安全的初始位置校准并保存证据后更新配置；不猜坐标、不退回主屏启动。 |
-| 窗口不唯一、原窗口变化、初始窗口不在副屏、窗口在核验后被移动 | 停止本次启动，查阅输出及 `artifacts/secondary-window/` 证据，不继续导航或输入。 |
-| `HOST_START_TIMEOUT` | 检查 `artifacts/host/host.log` 和实际进程/窗口状态，不盲目重复启动；超时本身不证明浏览器已经退出。 |
-| 自动清理未执行或失败 | 清理仅针对启动 ID 匹配且状态符合条件的本次 host；状态不明时保留现场。重新观察并确认是否仍在计时，再按云菜单退出规则处理，不把命令报错当作浏览器已关闭。 |
-
-离线回归命令：
-
-```powershell
-node --test tests/secondary-window-policy.test.cjs tests/secondary-browser-launch.test.cjs
-```
-
-2026-10-13 上轮验收：21 项离线测试通过；独立 Chrome 的初始空白窗口首次采样已在副屏，副屏内放大、云首页/登录页观察及错误启动 ID 的关闭拒绝均通过，原主屏窗口位置和状态未变。窗口证据保存在本机 `artifacts/secondary-window/`，页面截图为 [`homepage-verified.png`](artifacts/secondary-window/homepage-verified.png)。首次采样不是逐帧录像；该轮停在登录页，未进入计时，未验证独立控制链的游戏镜头、画质优化或长期稳定性。这些本地产物可能不纳入 Git，缺失时不得将旧结论当作本轮现场验收。
+探索按[探索闭环](docs/exploration-session.md)核对 `launchId`、`epoch` 和视口。切换会话后对旧状态执行 `rebind`，保留历史尝试。输入前确认窗口可见且有焦点，尺寸或缩放变化后重新观察。通过云菜单退出并核实已回首页后，可用 `node scripts/workflow-cli.cjs close --launch-id <本次启动ID>` 关闭指定窗口。
 
 ## 日课开发与实测
 
 双击项目根目录的 `开发启动.vbs`，或执行 `npm run dev`，即可打开源码版 UI。点击“立即执行”会启动真实云星铁，执行当前配置的日常任务；无需编译或安装。
 
-前端立即执行、恢复未完成任务、再次执行与定时补跑统一通过 `HONKAI_BACKGROUND=1` 启动无窗口 Chrome，使用原登录数据目录和固定 1440×900 视口，不弹出浏览器窗口。手动 CLI 默认保留可见浏览器。已有 browser host 会复用，不因模式变化重启正在运行的游戏；无窗口模式在下一次新建 host 时生效。2026-10-10 已实机验证 headless 续跑至活跃目标达成、奖励领取及会话退出；委托沿用当日既有完成凭据。新一天从头完整日课和长期稳定性尚未验证。
-
-无窗口模式下，恢复 agent 通过 `CodexAgent` 接收冻结 PNG（`codex exec -i`）、识别结果和动作约束，不依赖桌面窗口或浏览器标签枚举。host `/status` 和每次观察记录 `browserMode`，用于区分实际复用的浏览器模式。2026-10-10 的失败原图已确认存在视频花屏；另一轮是速度模板不确定阻断了自动战斗，并非没有传递截图。花屏伴随丢包，尚不能仅凭这些日志归因为 headless。
+恢复 agent 通过 `CodexAgent` 接收冻结 PNG、识别结果和动作约束。host 的 `/status` 和每次观察都记录 `browserMode`。改变窗口尺寸后需要重新观察，避免用过期坐标执行操作。
 
 恢复规则：有视频流证据且连续 30 秒无法识别时，agent 可依据原图选择一次 `reconnect_stream`，执行器重新观察后只刷新同一云游戏页面；页面恢复为已知界面、存在未确认的开战/短信动作、会话变化或超出次数限制时不执行。刷新不代表恢复成功，仍由原流程重新确认登录、画面、体力和结算。自动战斗明确关闭时，即使速度未知也允许重新核验后开启自动；倍速点击超过 5 秒仍不明确时，优先恢复自动并冷却 10 秒；随后明确识别倍速关闭时重新复核并尝试开启，每场最多启动三轮倍速调整，不继续盲切或等待通用 90 秒超时。倍速未确认与自动已开启分别记录。
 

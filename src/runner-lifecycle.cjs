@@ -5,7 +5,7 @@ async function begin(){await fs.unlink(stopFile).catch(e=>{if(e.code!=='ENOENT')
 async function allowed(){try{await fs.access(stopFile);throw Error('CONTROL_STOPPED');}catch(e){if(e.code!=='ENOENT')throw e;}}
 async function fail(task,error){
  const record={task,status:'failed',error:error?.name==='TimeoutError'?'REQUEST_TIMEOUT':String(error.message||error).slice(0,500),at:new Date().toISOString()};
- if(record.error==='fetch failed'){try{await fs.access(path.join(root,'artifacts/host/connection.json'));}catch(e){if(e.code==='ENOENT')record.error='BROWSER_HOST_EXITED';}}
+ if(record.error==='fetch failed'){try{await fs.access(path.join(root,'artifacts/host/visible-connection.json'));}catch(e){if(e.code==='ENOENT')record.error='BROWSER_HOST_EXITED';}}
  if(task==='daily'){try{const clock=JSON.parse(await fs.readFile(path.join(root,'artifacts/daily/session.json'),'utf8'));if(clock.status==='timed_out'||clock.deadline&&Date.now()>=clock.deadline){record.status='timed_out';record.error='DAILY_20_MINUTE_TIMEOUT';}}catch{}}
  await write(stopFile,record);
  for(const name of task==='daily'?['commission','relic','activity']: [task]){

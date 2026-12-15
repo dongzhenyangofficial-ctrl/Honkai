@@ -11,12 +11,12 @@ async function fixture(t) {
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const source = path.join(dir, 'host-frame.png'); await fs.writeFile(source, 'fixture image');
   const statePath = path.join(dir, 'session.json'); let time = Date.parse('2026-10-15T02:00:00Z'), captures = 0;
-  const live = { secondaryLaunchId: 'launch-one', epoch: 'epoch-one', viewport: [1200, 800], devicePixelRatio: 1.5, targetVisible: true, hasLock: false };
+  const live = { launchId: 'launch-one', epoch: 'epoch-one', viewport: [1200, 800], devicePixelRatio: 1.5, targetVisible: true, hasLock: false };
   const calls = [], actions = [];
   let captureFailure = false;
   const request = async (route, input) => {
     calls.push({ route, input });
-    if (route === '/status') return { secondaryLaunchId: live.secondaryLaunchId, epoch: live.epoch, active: null };
+    if (route === '/status') return { browserMode:'headed', launchId: live.launchId, epoch: live.epoch, active: null };
     const diagnostics = { origin: 'https://sr.mihoyo.com', viewport: live.viewport, devicePixelRatio: live.devicePixelRatio,
       focus: true, visibility: 'visible', targetVisible: live.targetVisible, cloudInterrupted: false, hasLock: live.hasLock };
     if (input.operation === 'diagnostics') return { ok: true, diagnostics };

@@ -23,7 +23,7 @@ async function observe(adapter,{fresh=false}={}) {
   return observation;
 }
 async function handle(adapter, input) {
-  if(input.action==='secondary_control'){delete require.cache[require.resolve('./secondary-game-control.cjs')];return require('./secondary-game-control.cjs').handle(adapter,input);}
+  if(input.action==='game_control'){delete require.cache[require.resolve('./game-control.cjs')];return require('./game-control.cjs').handle(adapter,input);}
   if(input.action==='minigame'){delete require.cache[require.resolve('./minigame-control.cjs')];return require('./minigame-control.cjs').handle(adapter,input);}
   require('./dev-reload.cjs')();
   if(input.action&&!['observe','cloud_exit','daily_attempt_status','daily_begin','restore_daily_deadline'].includes(input.action))

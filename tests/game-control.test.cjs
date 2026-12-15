@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
 const vm=require('node:vm');
-const {createHandler}=require('../src/secondary-game-control.cjs');
+const {createHandler}=require('../src/game-control.cjs');
 
 function fixture(options={}) {
   const calls=[],viewport=[1267,627];
@@ -47,14 +47,14 @@ function fixture(options={}) {
   }}),wait:async ms=>{calls.push(['wait',ms]);options.onWait?.(snapshot);if(options.waitError)throw Error('wait failed');}};
   if(!options.realCapture)dependencies.capture=async(_,observation)=>{calls.push(['capture']);options.onCapture?.(snapshot);if(options.captureError)throw Error('capture failed');return {screenshot:'offline.png',pixels:[...observation.viewport],scale:'css'};};
   const handle=createHandler(dependencies);
-  const request=(operation,extra={})=>handle(adapter,{action:'secondary_control',operation,secondaryLaunchId:'launch',epoch:'epoch',
+  const request=(operation,extra={})=>handle(adapter,{action:'game_control',operation,launchId:'launch',epoch:'epoch',
     ...(['diagnostics','capture','release'].includes(operation)?{}:{expectedViewport:[...viewport]}),...extra});
   return {calls,snapshot,page,adapter,options,request,handle,setOwner:value=>{owner=value;},counts:()=>({cameraCount,sessionCount}),frame};
 }
 const inputs=f=>f.calls.filter(c=>['down','up','cdp','prepare','arm','turn','release'].includes(c[0]));
 
 test('wrong host/epoch and invalid operations or keys fail without browser calls',async()=>{
-  for(const extra of [{secondaryLaunchId:'other'},{epoch:'other'},{operation:'evaluate'},{key:'f'},{key:'w',holdMs:3001},{key:'m',holdMs:1001},{key:'w',script:'evil'}]){
+  for(const extra of [{launchId:'other'},{epoch:'other'},{operation:'evaluate'},{key:'f'},{key:'w',holdMs:3001},{key:'m',holdMs:1001},{key:'w',script:'evil'}]){
     const f=fixture();await assert.rejects(f.request('key',{key:'w',...extra}));assert.deepEqual(f.calls,[]);
   }
 });
@@ -73,7 +73,7 @@ test('visible cloud interruption rejects keys and camera operations without subm
     f.calls.length=0;
     const extra=operation==='key'?{key:'w'}:operation==='anchor'?{x:300,y:300}:['planTurn','turn'].includes(operation)?{dx:80}:{};
     const result=await f.request(operation,extra);
-    assert.equal(result.ok,false);assert.equal(result.error,'SECONDARY_CLOUD_INTERRUPTED');
+    assert.equal(result.ok,false);assert.equal(result.error,'GAME_CLOUD_INTERRUPTED');
     assert.equal(f.calls.some(call=>['down','cdp','arm','prepare','planTurn','turn'].includes(call[0])),false);
     assert.equal(result.diagnostics.cloudInterrupted,true);
   }
@@ -91,7 +91,7 @@ test('capture, diagnostics and release remain available while the cloud dialog i
 test('interruption arriving during focus is rejected before a game key is held',async()=>{
   const f=fixture({onFocus:()=>{f.snapshot.cloudInterrupted=true;}});
   const result=await f.request('key',{key:'w'});
-  assert.equal(result.error,'SECONDARY_CLOUD_INTERRUPTED');
+  assert.equal(result.error,'GAME_CLOUD_INTERRUPTED');
   assert.equal(f.calls.some(call=>call[0]==='down'),false);
 });
 
@@ -101,7 +101,7 @@ test('an interruption appearing inside a camera operation blocks its CDP mouse s
   }});
   await f.request('prepare');f.calls.length=0;
   const result=await f.request('turn',{dx:80});
-  assert.equal(result.error,'SECONDARY_CLOUD_INTERRUPTED');
+  assert.equal(result.error,'GAME_CLOUD_INTERRUPTED');
   assert.equal(f.calls.some(call=>call[0]==='cdp'),false);
   assert.equal(f.calls.filter(call=>call[0]==='release').length,1);
 });
@@ -131,8 +131,8 @@ function domDiagnosticsFixture(dialogs=[]){
     getComputedStyle:element=>element.style};
   page.evaluate=async(fn,arg)=>vm.runInNewContext('('+fn.toString()+')('+JSON.stringify(arg)+')',context);
   page.isClosed=()=>false;page.mainFrame=()=>({});
-  const handle=createHandler({getLaunchId:()=> 'launch'});
-  return ()=>handle({page,epoch:'epoch'},{action:'secondary_control',operation:'diagnostics',secondaryLaunchId:'launch',epoch:'epoch'});
+  const handle=createHandler();
+  return ()=>handle({page,epoch:'epoch',launchId:'launch'},{action:'game_control',operation:'diagnostics',launchId:'launch',epoch:'epoch'});
 }
 
 test('readPage detects only a visible platform interruption dialog with its visible exit action',async()=>{
@@ -266,7 +266,7 @@ test('scoped turn preserves external-event guards and finally releases on prepar
 
 test('scoped release failure is explicit and capture failure never leaves a successfully held lock',async()=>{
   const f=fixture({releaseError:true}),failed=await f.request('turnScoped',{dx:80});
-  assert.equal(failed.ok,false);assert.equal(failed.error,'SECONDARY_SCOPED_RELEASE_UNCONFIRMED');
+  assert.equal(failed.ok,false);assert.equal(failed.error,'GAME_SCOPED_RELEASE_UNCONFIRMED');
   assert.equal(failed.scopedCleanup.releaseError,'release failed');assert.equal(failed.scoped.status,'release_failed');
   assert.equal(f.calls.filter(c=>c[0]==='turn').length,1);
   const capture=fixture({captureError:true}),result=await capture.request('turnScoped',{dx:80});
@@ -311,7 +311,7 @@ test('a brief unlocked result or persistent SDK relock cannot satisfy the bounde
       }
     }});
     const result=await f.request('turnScoped',{dx:80});
-    assert.equal(result.ok,false);assert.equal(result.error,'SECONDARY_SCOPED_LOCK_NOT_STABLY_RELEASED');
+    assert.equal(result.ok,false);assert.equal(result.error,'GAME_SCOPED_LOCK_NOT_STABLY_RELEASED');
     assert.equal(result.scopedCleanup.release.released,true);assert.equal(result.scoped.stableReleased,false);
     assert.equal(result.releaseObservation.status,'not_stably_unlocked');assert.equal(result.releaseObservation.elapsedMs,1500);
     assert.equal(result.releaseObservation.samples.length,16);
@@ -323,7 +323,7 @@ test('a brief unlocked result or persistent SDK relock cannot satisfy the bounde
 test('a relock after stability but before returning the captured result still fails closed',async()=>{
   const f=fixture({onCapture:snapshot=>{snapshot.hasLock=true;snapshot.lockedMatches=true;}});
   const result=await f.request('turnScoped',{dx:80});
-  assert.equal(result.ok,false);assert.equal(result.error,'SECONDARY_SCOPED_RELOCKED_AFTER_STABILITY');
+  assert.equal(result.ok,false);assert.equal(result.error,'GAME_SCOPED_RELOCKED_AFTER_STABILITY');
   assert.equal(result.releaseObservation.status,'relocked_after_stability');assert.equal(result.scoped.stableReleased,false);
   assert.equal(f.calls.filter(c=>c[0]==='turn').length,1);assert.equal(f.calls.some(c=>c[0]==='down'),false);
 });

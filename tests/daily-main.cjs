@@ -7,7 +7,7 @@ const {fixture}=require('./schedule-settings.cjs'),p=require('../app/product.cjs
   f.failLogin();const saves=await Promise.allSettled([f.handlers.settings(null,{...s,autoLaunch:true}),f.handlers.settings(null,{...s,runs:5})]);assert.equal(saves[0].status,'rejected');assert.equal(saves[1].status,'fulfilled');assert.equal((await f.handlers.snapshot()).settings.runs,5);assert.equal((await p.read(path.join(home,'settings.json'))).runs,5);
   f=await fixture(home);const file=path.join(home,'engine/artifacts/daily',p.gameDay()+'.json');
   await p.write(file,{date:p.gameDay(),status:'failed',commission:{status:'completed'},relic:{status:'completed',threshold:161,evidence:'proof'},activity:{status:'failed'}});
-  await f.handlers.start();assert.equal(f.launches.at(-1).options.env.HONKAI_BACKGROUND,'1');let child=f.launches[0].child;assert.equal(f.launches[0].options.env.HONKAI_REPEAT_RELIC,'0');
+  await f.handlers.start();assert.equal(f.launches.at(-1).options.env.HONKAI_BACKGROUND,'0');let child=f.launches[0].child;assert.equal(f.launches[0].options.env.HONKAI_REPEAT_RELIC,'0');
   child.stdout.emit('data',Buffer.from('{"task":"login","status":"LOGIN_'));child.stdout.emit('data',Buffer.from('INPUT_REQUIRED"}\n'));child.stdout.emit('data',Buffer.from('{"status":"LOGIN_INPUT_REQUIRED"}\n'));assert.equal(f.notices.length,1);
   f.notices[0].emit('click');assert.equal(f.window.shown,true);assert.equal((await f.handlers.snapshot()).attention.kind,'login');
   await f.handlers.stop();let snapshot=await f.handlers.snapshot();assert.equal(snapshot.running,false);assert.equal(snapshot.timing.last.status,'stopped');assert.equal(snapshot.record.status,'paused');assert.equal(snapshot.record.relic.threshold,161);assert(snapshot.attempt.nextAt>Date.now());

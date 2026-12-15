@@ -101,7 +101,7 @@
         "from": "config",
         "to": "config",
         "filter": [
-          "*.json"
+          "relic-dungeons.json"
         ]
       }
     ],

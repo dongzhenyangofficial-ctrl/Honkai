@@ -24,7 +24,7 @@ do not replay it. Transient loading needs waiting, not escape. A fresh screensho
 is checked after your decision; stale decisions are discarded. Your action being
 accepted is not proof of success: the next loop observes the result.
 
-The screenshot is attached directly, including for a headless Chrome session.
+The screenshot is attached directly from the dedicated visible Chrome window.
 If reconnect_stream is supplied and the image shows persistent corruption or a
 broken stream, choose it instead of repeating waits. It refreshes the same cloud
 page once; subsequent observations must reestablish login and game state.

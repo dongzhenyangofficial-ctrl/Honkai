@@ -1,7 +1,7 @@
 const fs=require('node:fs/promises'),path=require('node:path');
 (async()=>{
   const root=require('../src/data-root.cjs'),dir=path.join(root,'artifacts/relic');
-  const connection=JSON.parse(await fs.readFile(path.join(root,'artifacts/host/connection.json'),'utf8'));
+  const connection=JSON.parse(await fs.readFile(path.join(root,'artifacts/host/visible-connection.json'),'utf8'));
   const request=async input=>{
     const response=await fetch('http://127.0.0.1:'+connection.port+'/task',{method:'POST',headers:{Authorization:'Bearer '+connection.token,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(input.action==='tick'?240000:60000)});
     const result=await response.json();if(!response.ok)throw Error(result.error);return result;

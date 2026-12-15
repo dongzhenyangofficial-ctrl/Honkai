@@ -12,7 +12,7 @@ async function main() {
   let content;
   if (requestPath === '-') { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); content = Buffer.concat(chunks).toString('utf8'); }
   else content = await fs.readFile(requestPath, 'utf8');
-  const connectionPath = get('--connection') ?? path.join(require('../src/data-root.cjs'), 'artifacts', 'host', 'connection.json');
+  const connectionPath = get('--connection') ?? path.join(require('../src/data-root.cjs'), 'artifacts', 'host', 'visible-connection.json');
   const session = createSession({ statePath, request: createTransport(connectionPath) });
   const result = await session.run(JSON.parse(content)); console.log(JSON.stringify(result, null, 2));
   if (result.ok === false) process.exitCode = 2;

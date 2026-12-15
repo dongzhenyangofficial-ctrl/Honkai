@@ -31,9 +31,9 @@ node --test tests/exploration-route-guard.mjs
 | 新假设 | 失败后换假设需 `segment.changedCondition` 与新证据；只改名字或按键时长不能通过检查 |
 | `collected:true` | 已有领取依据时直接跳过，不能用守卫决定领取事实 |
 
-传送、转镜头、换层/平面、视口变化后，调用方必须更新 `orientationEpoch`；纯函数无法自己知道变化发生。副屏 [探索会话入口](exploration-session.md) 持久化这些状态，对已声明的转换和镜头动作使旧方向依据失效；视觉上发现额外变化仍须主控主动标记。保持同一 `pointId` 的原始 `startedAt` 与尝试历史，不能重新建计划重置预算。
+传送、转镜头、换层/平面、视口变化后，调用方必须更新 `orientationEpoch`；纯函数无法自己知道变化发生。可见窗口 [探索会话入口](exploration-session.md) 持久化这些状态，对已声明的转换和镜头动作使旧方向依据失效；视觉上发现额外变化仍须主控主动标记。保持同一 `pointId` 的原始 `startedAt` 与尝试历史，不能重新建计划重置预算。
 
-决策顺序：已收/超预算 → 当前会话稳定新帧 → 楼层/空间/起点 → 方向依据 → 失败历史 → 路段完整性。返回 `observe`, `relocalize`, `calibrate`, `change_hypothesis`, `inspect_route`, `short_probe_only`, `ready_for_segment`, `skip_for_now` 或 `skip_collected`。只有许可类结果 `short_probe_only` / `ready_for_segment` 支持有限动作。纯函数本身不发送输入；副屏会话入口在放行导航动作前调用它，动作后仍须主控看新画面。
+决策顺序：已收/超预算 → 当前会话稳定新帧 → 楼层/空间/起点 → 方向依据 → 失败历史 → 路段完整性。返回 `observe`, `relocalize`, `calibrate`, `change_hypothesis`, `inspect_route`, `short_probe_only`, `ready_for_segment`, `skip_for_now` 或 `skip_collected`。只有许可类结果 `short_probe_only` / `ready_for_segment` 支持有限动作。纯函数本身不发送输入；可见窗口会话入口在放行导航动作前调用它，动作后仍须主控看新画面。
 
 ## 机关输入
 

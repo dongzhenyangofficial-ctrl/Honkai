@@ -25,7 +25,7 @@ if(require.main===module)(async()=>{
   await f.handlers.settings(null,{...s,enabled:true,autoLaunch:true});
   assert.equal(f.launches.length,1,'enabling an overdue schedule starts the real daily entry point');
   assert.equal(path.basename(f.launches[0].args[0]),'daily-cli.cjs');
-  assert.equal(f.launches[0].options.env.HONKAI_BACKGROUND,'1');assert.equal(f.launches[0].options.env.RELIC_RUNS,'3');assert.equal(f.launches[0].options.env.RELIC_DUNGEON,'观火之径');
+  assert.equal(f.launches[0].options.env.HONKAI_BACKGROUND,'0');assert.equal(f.launches[0].options.env.RELIC_RUNS,'3');assert.equal(f.launches[0].options.env.RELIC_DUNGEON,'观火之径');
   assert.equal(f.launches[0].options.env.HONKAI_SETTINGS_FILE,path.join(home,'settings.json'));
   assert.equal(f.launches[0].options.env.HONKAI_HOME,path.join(home,'engine'));assert.equal(f.launches[0].options.env.HONKAI_DEV,'1');
   assert.deepEqual(f.loginItems[0],{openAtLogin:true,path:'C:\\Program Files\\Electron\\electron.exe',name:'local.startrail.daily.dev',args:[path.resolve('.'),'--dev',`--app-home=${home}`,'--tray']});

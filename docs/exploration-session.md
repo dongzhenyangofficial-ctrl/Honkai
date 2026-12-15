@@ -1,6 +1,6 @@
-# 副屏探索闭环
+# 可见窗口探索闭环
 
-本入口把已有副屏控制器、路线守卫、帧证据和人工判断串起来。它不新建浏览器、不自动识别地图、不读取隐藏游戏状态，也不把输入成功转换成领取。窗口准备仍按 [虚拟副屏说明](virtual-secondary-display.md)，资产边界仍以 `AGENTS.md` 为准。
+本入口把已有的游戏窗口控制器、路线守卫、帧证据和人工判断串起来。它不新建浏览器、不自动识别地图、不读取隐藏游戏状态，也不把输入成功转换成领取。窗口准备按[普通可见窗口说明](../DEVELOPMENT.md#普通可见窗口)，资产边界仍以 `AGENTS.md` 为准。
 
 ## 执行入口
 
@@ -9,10 +9,10 @@ node scripts/exploration-session.cjs --state artifacts/<本轮>/session.json --r
 # --request - 从标准输入读取一个 JSON 请求；每次只发一个有限动作。
 ```
 
-新会话先用 `init` 绑定已核对账号、虚拟屏布局及当前 host。`layoutEvidence` 必须是存在的绝对文件路径，`confirmed:true` 是主控已核对的声明，不是工具自动证明。入口读取本轮 `secondaryLaunchId`、`epoch`、视口和 DPI；不复制历史 `control.cjs` 的固定值。
+新会话先用 `init` 绑定已核对账号、当前游戏窗口及视口及当前 host。`layoutEvidence` 必须是存在的绝对文件路径，`confirmed:true` 是主控已核对的声明，不是工具自动证明。入口读取本轮 `launchId`、`epoch`、视口和 DPI；不复制历史 `control.cjs` 的固定值。
 
 ```json
-{"op":"init","accountLabel":"本轮已核对账号","confirmed":true,"layoutEvidence":["D:/path/to/Honkai/artifacts/<本轮>/layout-accepted.json"]}
+{"op":"init","accountLabel":"本轮已核对账号","confirmed":true,"layoutEvidence":["D:/path/to/Honkai/artifacts/<本轮>/window-review.png"]}
 ```
 
 操作顺序：`capture` → 看返回的原图 → `review` → 选择 `point` → 必要时 `calibrate` 和 `route` → `step` → 看动作后的新原图 → `review`。后续每个 `step` 引用最新已审阅 `frameId`。不要把上一帧结论复制到新帧。
@@ -65,7 +65,7 @@ node scripts/exploration-session.cjs --state artifacts/<本轮>/session.json --r
 
 菜单、地图、传送、转镜头或视口变化后，旧方向校准失效。恢复顺序：释放持有输入 → 核对专用窗口/账号/视口 → 显式重新绑定（必要时）→ 看新帧 → 短动作验收 → 重新建立方向与路线。不得自动接受任意尺寸或放宽窗口保护。
 
-镜头使用单次 `step.action={type:"turn",dx,dy,steps}`，默认映射既有 host 的 `secondary_control/turnScoped`：同一请求内准备原点并申请锁 → 有限转向 → `finally` 尝试释放本 controller 取得或可信接管的锁并断开本次 CDP → 取新帧，之后才交给主控审阅。成功必须确认已释放；`finally` 不保证能解除进入调用前已有的未知锁。不要先单独 `prepare` 再持锁等待下一次模型判断。`dx/dy` 为整数 CSS 像素总位移，合位移大于 0 且不超过 300；`dy` 默认 0，`steps` 默认 4，允许 1–16。它们不是游戏转角。
+镜头使用单次 `step.action={type:"turn",dx,dy,steps}`，默认映射既有 host 的 `game_control/turnScoped`：同一请求内准备原点并申请锁 → 有限转向 → `finally` 尝试释放本 controller 取得或可信接管的锁并断开本次 CDP → 取新帧，之后才交给主控审阅。成功必须确认已释放；`finally` 不保证能解除进入调用前已有的未知锁。不要先单独 `prepare` 再持锁等待下一次模型判断。`dx/dy` 为整数 CSS 像素总位移，合位移大于 0 且不超过 300；`dy` 默认 0，`steps` 默认 4，允许 1–16。它们不是游戏转角。
 
 页面未锁定时，每次调用从当前事件层建立新的可信原点，不复用上次 `position/availableDisplacement`。若游戏已自行重锁且缺少可信原点，准备仍须拒绝；controller 未取得该锁时不会强行解除它，清理可能返回 `Pointer lock release not confirmed` 且 `hasLock:true`。此时先通过游戏正常菜单解除未知锁并核验，再通过同一入口 `step.action={type:"control",operation:"arm"}` → 当前视口内的 `anchor` → 正常关闭菜单 → 单次 `turn` 恢复；不增加单独 `prepare` 等待段。原点依然不可信或被抢锁时停止恢复，不猜坐标。
 

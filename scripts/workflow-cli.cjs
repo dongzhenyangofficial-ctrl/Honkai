@@ -2,10 +2,10 @@ const fs = require('node:fs/promises');
 const sync = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const {matchesStartupFailure}=require('../src/secondary-browser-launch.cjs');
+const {matchesStartupFailure}=require('../src/browser-startup.cjs');
 const root = require('../src/data-root.cjs');
 const directory = path.join(root, 'artifacts', 'host');
-const registry = path.join(directory, 'connection.json');
+const registry = path.join(directory, 'visible-connection.json');
 async function request(route, body) {
   const connection = JSON.parse(await fs.readFile(registry, 'utf8'));
   const response = await fetch(`http://127.0.0.1:${connection.port}${route}`, {
@@ -15,10 +15,15 @@ async function request(route, body) {
   const result = await response.json(); if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
   return result;
 }
+function visibleHost(status,expectedId) {
+  if(status.shuttingDown)throw Error('HOST_SHUTTING_DOWN: wait for the existing browser to finish closing.');
+  if(status.browserMode!=='headed'||!status.launchId)throw Error('VISIBLE_BROWSER_REQUIRED');
+  if(expectedId && status.launchId!==expectedId)throw Error('HOST_LAUNCH_MISMATCH');
+  return status;
+}
 async function start() {
   let priorStatus;try { priorStatus=await request('/status'); } catch {}
-  if(priorStatus?.shuttingDown)throw Error('HOST_SHUTTING_DOWN: wait for the existing browser to finish closing.');
-  if(priorStatus)return priorStatus;
+  if(priorStatus)return visibleHost(priorStatus);
   await fs.mkdir(directory, { recursive: true });
   try {
     const prior = JSON.parse(await fs.readFile(registry, 'utf8'));
@@ -26,16 +31,17 @@ async function start() {
     if (alive) throw new Error('Host process exists but is not responding; refusing to open another browser.');
   } catch (error) { if (error.message.startsWith('Host process')) throw error; }
   const out = sync.openSync(path.join(directory, 'host.log'), 'a');
-  const startedAt=Date.now(),secondaryLaunchId=process.env.HONKAI_SECONDARY_LAUNCH_ID||null;
+  const startedAt=Date.now(),launchId=require('node:crypto').randomUUID();
   const child = spawn(process.execPath, [path.join(__dirname, 'browser-host.cjs')], {
-    cwd: root, detached: true, windowsHide: true, stdio: ['ignore', out, out],
+    cwd: root, env:{...process.env,HONKAI_WINDOW_LAUNCH_ID:launchId}, detached: true, windowsHide: true, stdio: ['ignore', out, out],
   });
   child.unref(); sync.closeSync(out);
   for (let i = 0; i < 90; i++) {
     await new Promise(resolve => setTimeout(resolve, 1000));
-    try { const status=await request('/status');if(!status.shuttingDown)return status; } catch {}
+    const status=await request('/status').catch(()=>null);
+    if(status)return visibleHost(status,launchId);
     const failure=await fs.readFile(path.join(directory,'startup-failure.json'),'utf8').then(JSON.parse).catch(()=>null);
-    if(matchesStartupFailure(failure,{pid:child.pid,secondaryLaunchId,startedAt})){
+    if(matchesStartupFailure(failure,{pid:child.pid,launchId,startedAt})){
       const error=Error('HOST_START_FAILED:'+failure.errorCode);
       error.startupFailure=failure;throw error;
     }
@@ -63,9 +69,10 @@ async function waitForRun(afterRevision = -1) {
   else if (command === 'status') result = await request('/status');
   else if (command === 'observe') result = await request('/observe', {});
   else if (command === 'close') {
-    const ownerIndex=process.argv.indexOf('--secondary-launch-id');
-    if(ownerIndex>=0&&!process.argv[ownerIndex+1])throw Error('SECONDARY_LAUNCH_ID_REQUIRED');
-    result = await request('/shutdown', ownerIndex>=0?{expectedSecondaryLaunchId:process.argv[ownerIndex+1]}:{});
+    if(process.argv.includes('--secondary-launch-id'))throw Error('USE_VISIBLE_WINDOW_LAUNCH_ID');
+    const ownerIndex=process.argv.indexOf('--launch-id');
+    if(ownerIndex>=0&&!process.argv[ownerIndex+1])throw Error('GAME_LAUNCH_ID_REQUIRED');
+    result = await request('/shutdown', ownerIndex>=0?{expectedLaunchId:process.argv[ownerIndex+1]}:{});
     // A queued shutdown is not a finished shutdown. Wait for its controller to
     // disappear so an immediate next start cannot reuse a dying browser.
     const deadline=Date.now()+15000;

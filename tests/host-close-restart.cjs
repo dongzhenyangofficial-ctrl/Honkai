@@ -28,6 +28,19 @@ test('start never reuses or duplicates a closing controller',async()=>{
   const r=await cli('start',[{pid:1,shuttingDown:true}]);
   assert.equal(r.proc.exitCode,1);assert.equal(r.spawns,0);assert.match(r.output[0],/HOST_SHUTTING_DOWN/);
 });
+test('start reuses only a headed controller with a window launch ID',async()=>{
+  const ready={pid:1,browserMode:'headed',launchId:'existing'};
+  const ok=await cli('start',[ready]);
+  assert.deepEqual(JSON.parse(ok.output[0]),ready);
+  assert.equal(ok.spawns,0);
+  for(const status of [{...ready,browserMode:'headless'},{pid:1,browserMode:'headed',secondaryLaunchId:'old'}]){
+    const r=await cli('start',[status]);
+    assert.equal(r.proc.exitCode,1);
+    assert.match(r.output[0],/VISIBLE_BROWSER_REQUIRED/);
+    assert.equal(r.spawns,0);
+    assert.equal(r.shutdowns,0);
+  }
+});
 test('close timeout remains a failure instead of reporting success',async()=>{
   const r=await cli('close',[{pid:1,shuttingDown:true}]);
   assert.equal(r.proc.exitCode,1);assert.match(r.output[0],/HOST_CLOSE_TIMEOUT/);

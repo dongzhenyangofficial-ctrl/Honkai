@@ -26,7 +26,7 @@ const {dateKey:today}=require('../src/daily-state.cjs'),lifecycle=require('../sr
    throw error;
   }
   sessionStarted=true;
-  const connection=JSON.parse(await fs.readFile(path.join(root,'artifacts/host/connection.json'),'utf8'));
+  const connection=JSON.parse(await fs.readFile(path.join(root,'artifacts/host/visible-connection.json'),'utf8'));
   const req=async body=>{try{const r=await fetch('http://127.0.0.1:'+connection.port+'/task',{method:'POST',headers:{Authorization:'Bearer '+connection.token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(240000)});const result=await r.json();if(!r.ok)throw Error(result.error||('HTTP_'+r.status));return result;}finally{await timing.touch(timingFile,id);}};
   const result=await require('../src/daily-run.cjs').run({req,day,checkDay,attemptId:id,repeatRelic:process.env.HONKAI_REPEAT_RELIC==='1',recheckBlocked:process.env.HONKAI_RECHECK_BLOCKED==='1',settings:{dungeon:process.env.RELIC_DUNGEON,runs:Number(process.env.RELIC_RUNS)||0},
    load,
@@ -42,7 +42,7 @@ const {dateKey:today}=require('../src/daily-state.cjs'),lifecycle=require('../sr
   if(sessionStarted){
    let exited=false;
    try{
-    const c=JSON.parse(await fs.readFile(path.join(root,'artifacts/host/connection.json'),'utf8'));
+    const c=JSON.parse(await fs.readFile(path.join(root,'artifacts/host/visible-connection.json'),'utf8'));
     const response=await fetch('http://127.0.0.1:'+c.port+'/task',{method:'POST',headers:{Authorization:'Bearer '+c.token,'Content-Type':'application/json'},body:JSON.stringify({action:'cloud_exit'}),signal:AbortSignal.timeout(60000)});
     const result=await response.json();if(!response.ok||result.verified!==true)throw Error(result.error||'CLOUD_EXIT_NOT_VERIFIED');
     exited=true;

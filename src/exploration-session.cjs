@@ -11,7 +11,7 @@ const PROGRESS = new Set(['observed', 'no_progress', 'unknown']);
 const PURPOSES = new Set(['navigation', 'menu_navigation', 'login', 'chest_interaction', 'control_calibration']);
 const str = (value, name) => { if (typeof value !== 'string' || !value.trim()) throw Error(name + '_REQUIRED'); return value; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const identity = binding => ({ secondaryLaunchId: binding.secondaryLaunchId, epoch: binding.epoch });
+const identity = binding => ({ launchId: binding.launchId, epoch: binding.epoch });
 const movement = action => action.type === 'key' && ['w', 'a', 's', 'd'].includes(action.key);
 
 function createTransport(connectionPath) {
@@ -53,16 +53,17 @@ function createSession({ statePath, request, now = () => Date.now() }) {
   async function currentBinding() {
     const status = await request('/status');
     if (status.active) throw Error('ANOTHER_WORKFLOW_ACTIVE');
-    str(status.secondaryLaunchId, 'SECONDARY_LAUNCH_ID'); str(status.epoch, 'HOST_EPOCH');
-    const result = await request('/task', { action: 'secondary_control', operation: 'diagnostics', ...identity(status) });
+    if (status.browserMode !== 'headed') throw Error('VISIBLE_BROWSER_REQUIRED');
+    str(status.launchId, 'GAME_LAUNCH_ID'); str(status.epoch, 'HOST_EPOCH');
+    const result = await request('/task', { action: 'game_control', operation: 'diagnostics', ...identity(status) });
     if (result.ok === false || !result.diagnostics) throw Error(result.error || 'DIAGNOSTICS_FAILED');
     const d = result.diagnostics;
     if (d.origin !== 'https://sr.mihoyo.com' || !Array.isArray(d.viewport) || !d.viewport.every(n => Number.isInteger(n) && n > 0)) throw Error('INVALID_GAME_PAGE');
-    return { secondaryLaunchId: status.secondaryLaunchId, epoch: status.epoch, viewport: [...d.viewport], devicePixelRatio: d.devicePixelRatio, diagnostics: d };
+    return { launchId: status.launchId, epoch: status.epoch, viewport: [...d.viewport], devicePixelRatio: d.devicePixelRatio, diagnostics: d };
   }
   async function verifyBinding({ allowViewportChange = false, input = false, cloudUi = false } = {}) {
     const live = await currentBinding();
-    if (live.secondaryLaunchId !== state.session.binding.secondaryLaunchId || live.epoch !== state.session.binding.epoch) {
+    if (live.launchId !== state.session.binding.launchId || live.epoch !== state.session.binding.epoch) {
       state.session.invalidated = 'HOST_CHANGED'; invalidate('host_changed'); state.frame = null; state.review = null;
       await save(); throw Error('HOST_CHANGED_REBIND_REQUIRED');
     }
@@ -75,7 +76,7 @@ function createSession({ statePath, request, now = () => Date.now() }) {
   }
   async function capture(binding, cause) {
     const startedAt = stamp();
-    const result = await request('/task', { action: 'secondary_control', operation: 'capture', ...identity(binding), expectedViewport: binding.viewport });
+    const result = await request('/task', { action: 'game_control', operation: 'capture', ...identity(binding), expectedViewport: binding.viewport });
     if (result.ok === false || !result.frame?.screenshot) throw Error(result.error || 'CAPTURE_FAILED');
     const bytes = await fs.readFile(result.frame.screenshot), frameId = randomUUID();
     const framesDir = path.join(directory, 'frames'); await fs.mkdir(framesDir, { recursive: true });
@@ -103,7 +104,7 @@ function createSession({ statePath, request, now = () => Date.now() }) {
   }
   function findAttempt(id) { return Object.values(state.points).flatMap(p => p.attempts).find(a => a.id === id); }
   function makeInput(action, binding) {
-    const base = { action: 'secondary_control', ...identity(binding), expectedViewport: binding.viewport };
+    const base = { action: 'game_control', ...identity(binding), expectedViewport: binding.viewport };
     if (action.type === 'key') {
       if (!['w', 'a', 's', 'd', 'm', 'Escape', '1', '2', '3', '4', 'f'].includes(action.key)) throw Error('KEY_NOT_ALLOWED');
       const holdMs = action.holdMs ?? 120;
@@ -147,7 +148,7 @@ function createSession({ statePath, request, now = () => Date.now() }) {
       str(command.accountLabel, 'ACCOUNT_LABEL'); await evidenceFiles(command.layoutEvidence);
       const binding = await currentBinding();
       state = { schema_version: 1, session: { id: randomUUID(), createdAt: stamp(), binding, accountLabel: command.accountLabel,
-        layoutEvidence: command.layoutEvidence, verificationAuthority: 'caller reviewed account and dedicated virtual display', invalidated: null },
+        layoutEvidence: command.layoutEvidence, verificationAuthority: 'caller reviewed account and dedicated visible browser window', invalidated: null },
         orientationEpoch: randomUUID(), calibration: null, route: null, frame: null, review: null, points: {}, pointId: null, pendingAttemptId: null, events: [] };
       event('session_bound'); await save(); return { ok: true, session: state.session, next: 'capture' };
     }
@@ -157,10 +158,11 @@ function createSession({ statePath, request, now = () => Date.now() }) {
       if (command.confirmed !== true) throw Error('ACCOUNT_AND_LAYOUT_REVIEW_REQUIRED');
       str(command.accountLabel, 'ACCOUNT_LABEL'); await evidenceFiles(command.layoutEvidence);
       const binding = await currentBinding();
-      if (state.pendingAttemptId && (binding.secondaryLaunchId !== state.session.binding.secondaryLaunchId || binding.epoch !== state.session.binding.epoch)) {
+      if (state.pendingAttemptId && (binding.launchId !== state.session.binding.launchId || binding.epoch !== state.session.binding.epoch)) {
         const pending = findAttempt(state.pendingAttemptId); if (pending) { pending.outcome = 'reset'; pending.status = 'old_host_effect_unverified'; }
         state.pendingAttemptId = null;
       }
+      state.session.verificationAuthority = 'caller reviewed account and dedicated visible browser window';
       state.session.binding = binding; state.session.accountLabel = command.accountLabel; state.session.layoutEvidence = command.layoutEvidence;
       state.session.invalidated = null; state.frame = null; state.review = null; invalidate('explicit_rebind');
       event('session_rebound', { binding: identity(binding) }); await save(); return { ok: true, next: 'capture_and_review_then_calibrate', binding };
@@ -168,7 +170,7 @@ function createSession({ statePath, request, now = () => Date.now() }) {
     if (command.op === 'release' || command.op === 'exit') {
       const binding = await verifyBinding({ allowViewportChange: true });
       let release;
-      try { release = await request('/task', { action: 'secondary_control', operation: 'release', ...identity(binding) }); }
+      try { release = await request('/task', { action: 'game_control', operation: 'release', ...identity(binding) }); }
       catch (error) { release = { ok: false, error: error.message }; }
       if (command.op === 'release') { event('released', { result: release }); await save(); return release; }
       const result = await request('/task', { action: 'cloud_exit' });
